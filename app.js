@@ -1899,11 +1899,15 @@ const customEmojiTray=$('customEmojiTray');
 $('customEmojiMenuBtn')?.addEventListener('click',e=>{
  e.preventDefault();e.stopPropagation();const tray=$('customEmojiTray');if(!tray)return;
  const opening=tray.classList.contains('hidden');$('stickerTray')?.classList.add('hidden');composerMediaMenu?.classList.add('hidden');
- tray.classList.toggle('hidden',!opening);if(opening)renderCustomEmojiTray();
+ composerMediaToggle?.setAttribute('aria-expanded','false');
+ tray.classList.toggle('hidden',!opening);if(opening){renderCustomEmojiTray();positionCustomEmojiTray();}
 });
 function insertCustomEmojiToken(id){
- const input=$('messageInput'),token=`:ce-${id}:`,start=input.selectionStart??input.value.length,end=input.selectionEnd??input.value.length;
- input.setRangeText(token,start,end,'end');input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+ const input=$('messageInput');if(!input)return;
+ const token=`:ce-${id}:`,start=input.selectionStart??input.value.length,end=input.selectionEnd??input.value.length;
+ // Insert without focusing the textarea, so mobile keyboard stays closed.
+ input.setRangeText(token,start,end,'end');
+ input.dispatchEvent(new Event('input',{bubbles:true}));
 }
 function startSharedCustomEmojiListener(){
  if(stopSharedCustomEmojis)stopSharedCustomEmojis();
@@ -1912,14 +1916,42 @@ function startSharedCustomEmojiListener(){
   if(!$('customEmojiTray').classList.contains('hidden'))renderCustomEmojiTray();
  },err=>{console.warn('Custom emojis listener failed:',err);toast('تعذر تحميل الإيموجيات المخصصة')});
 }
+function positionCustomEmojiTray(){
+ const tray=$('customEmojiTray'),composer=$('messageForm');
+ if(!tray||tray.classList.contains('hidden')||!composer)return;
+ const rect=composer.getBoundingClientRect();
+ const viewportH=window.visualViewport?.height||window.innerHeight;
+ const bottom=Math.max(8,viewportH-rect.top+8);
+ tray.style.setProperty('--custom-emoji-tray-bottom',`${bottom}px`);
+}
+window.addEventListener('resize',positionCustomEmojiTray);
+window.visualViewport?.addEventListener('resize',positionCustomEmojiTray);
+$('messageInput')?.addEventListener('input',()=>{if(!$('customEmojiTray')?.classList.contains('hidden'))positionCustomEmojiTray();});
 function renderCustomEmojiTray(){
  const tray=$('customEmojiTray');if(!tray)return;
- tray.innerHTML=`<div class="custom-emoji-library"><div class="custom-emoji-heading"><b>${isEnglishUi()?'Emojis':'الإيموجيات'}</b><button id="customEmojiClose" class="tray-close" type="button" aria-label="إغلاق">×</button></div><div class="custom-emoji-add-row"><button id="customEmojiAdd" type="button">＋ ${isEnglishUi()?'Add':'إضافة'}</button></div><div class="custom-emoji-grid">${sharedCustomEmojis.map(e=>`<div class="custom-emoji-item"><button type="button" data-custom-emoji="${$safe(e.id)}" title="${$safe(e.label||'إيموجي')}"><img src="${$safe(e.url)}" alt="${$safe(e.label||'إيموجي')}" loading="lazy"></button>${SHARED_EMOJI_ADMINS.includes(currentUser?.uid)?`<button class="custom-emoji-delete" data-delete-custom-emoji="${$safe(e.id)}" title="حذف">×</button>`:''}</div>`).join('')||`<small>${isEnglishUi()?'No custom emojis yet':'لا توجد إيموجيات مخصصة بعد'}</small>`}</div></div>`;
+ const canDelete=SHARED_EMOJI_ADMINS.includes(currentUser?.uid);
+ const deleteMode=canDelete&&tray.dataset.deleteMode==='true';
+ tray.innerHTML=`<div class="custom-emoji-library"><div class="custom-emoji-heading"><b>${isEnglishUi()?'Emojis':'الإيموجيات'}</b><button id="customEmojiClose" class="tray-close" type="button" aria-label="إغلاق">×</button></div><div class="custom-emoji-add-row"><button id="customEmojiAdd" type="button">＋ ${isEnglishUi()?'Add':'إضافة'}</button>${canDelete?`<button id="customEmojiDeleteMode" type="button" aria-pressed="${deleteMode}">${deleteMode?(isEnglishUi()?'Cancel deletion':'إلغاء الحذف'):(isEnglishUi()?'Delete':'حذف')}</button>`:''}</div><div class="custom-emoji-grid">${sharedCustomEmojis.map(e=>`<div class="custom-emoji-item"><button type="button" data-custom-emoji="${$safe(e.id)}" title="${$safe(e.label||'إيموجي')}"><img src="${$safe(e.url)}" alt="${$safe(e.label||'إيموجي')}" loading="lazy"></button>${deleteMode?`<button class="custom-emoji-delete" data-delete-custom-emoji="${$safe(e.id)}" title="حذف">×</button>`:''}</div>`).join('')||`<small>${isEnglishUi()?'No custom emojis yet':'لا توجد إيموجيات مخصصة بعد'}</small>`}</div></div>`;
  tray.querySelector('#customEmojiClose')?.addEventListener('click',()=>tray.classList.add('hidden'));
  tray.querySelector('#customEmojiAdd')?.addEventListener('click',()=>{$('customEmojiUploadInput').value='';$('customEmojiUploadInput').click()});
- tray.querySelectorAll('[data-custom-emoji]').forEach(b=>b.onclick=()=>{insertCustomEmojiToken(b.dataset.customEmoji);tray.classList.add('hidden');});
- tray.querySelectorAll('[data-delete-custom-emoji]').forEach(b=>b.onclick=async()=>{if(!SHARED_EMOJI_ADMINS.includes(currentUser?.uid))return;const id=b.dataset.deleteCustomEmoji;if(!await askElegantDelete(isEnglishUi()?'Delete this custom emoji for everyone?':'تحذف الإيموجي دي من عند الكل؟'))return;try{await deleteDoc(doc(db,'customEmojis',id));toast('تم حذف الإيموجي');}catch(err){console.error(err);toast('تعذر حذف الإيموجي')}});
+ tray.querySelector('#customEmojiDeleteMode')?.addEventListener('click',()=>{
+  tray.dataset.deleteMode=deleteMode?'false':'true';renderCustomEmojiTray();positionCustomEmojiTray();
+ });
+ tray.querySelectorAll('[data-custom-emoji]').forEach(b=>b.onclick=()=>insertCustomEmojiToken(b.dataset.customEmoji));
+ tray.querySelectorAll('[data-delete-custom-emoji]').forEach(b=>b.onclick=async()=>{
+  if(!SHARED_EMOJI_ADMINS.includes(currentUser?.uid))return;
+  const id=b.dataset.deleteCustomEmoji;
+  if(!await askElegantDelete(isEnglishUi()?'Delete this custom emoji for everyone?':'تحذف الإيموجي دي من عند الكل؟'))return;
+  try{await deleteDoc(doc(db,'customEmojis',id));toast('تم حذف الإيموجي');renderCustomEmojiTray();positionCustomEmojiTray();}
+  catch(err){console.error(err);toast('تعذر حذف الإيموجي')}
+ });
 }
+document.addEventListener('pointerdown',e=>{
+ const tray=$('customEmojiTray');
+ if(!tray||tray.classList.contains('hidden'))return;
+ if(e.target.closest('#customEmojiTray')||e.target.closest('#customEmojiMenuBtn'))return;
+ tray.classList.add('hidden');
+});
 document.addEventListener('click',async e=>{
  if(!pendingCustomReactionUrl)return;const messageEl=e.target.closest('.message');if(!messageEl)return;
  const m=activeMessagesCache.find(x=>x.id===messageEl.id.replace('message-',''));if(!m)return;
@@ -1928,7 +1960,7 @@ document.addEventListener('click',async e=>{
 });
 $('customEmojiUploadInput')?.addEventListener('change',async e=>{
  const file=e.target.files?.[0];if(!file)return;if(!file.type.startsWith('image/')&&!/\.gif$/i.test(file.name)){toast('اختاري صورة أو GIF فقط');return;}if(file.size>5*1024*1024){toast('حجم الإيموجي لازم يكون 5MB أو أقل');return;}
- try{const url=await uploadStickerToCloudinary(file);await addDoc(collection(db,'customEmojis'),{url,label:file.name.replace(/\.[^.]+$/,'').slice(0,40)||'إيموجي',mediaType:(file.type==='image/gif'||/\.gif$/i.test(file.name))?'gif':'image',uid:currentUser.uid,createdAt:serverTimestamp()});toast('اتضاف الإيموجي عند الكل ♡');renderCustomEmojiTray();}catch(err){console.error(err);toast(err.message||'تعذر إضافة الإيموجي');}
+ try{const url=await uploadStickerToCloudinary(file);await addDoc(collection(db,'customEmojis'),{url,label:file.name.replace(/\.[^.]+$/,'').slice(0,40)||'إيموجي',mediaType:(file.type==='image/gif'||/\.gif$/i.test(file.name))?'gif':'image',uid:currentUser.uid,createdAt:serverTimestamp()});toast('اتضاف الإيموجي عند الكل ♡');renderCustomEmojiTray();positionCustomEmojiTray();}catch(err){console.error(err);toast(err.message||'تعذر إضافة الإيموجي');}
 });
 
 function startSharedStickerListener(){
@@ -1941,10 +1973,21 @@ function startSharedStickerListener(){
 
 function renderStickerTray(){
  const tray=$("stickerTray"),allStickers=[...STICKERS,...sharedStickers.map(s=>({src:s.url,label:s.label||"ستيكر جديد",id:s.id,uid:s.uid,shared:true}))];
- tray.innerHTML=`<div class="sticker-only-library"><div class="sticker-tray-heading"><b>${isEnglishUi()?'Stickers':'الستيكرات'}</b><button id="stickerTrayClose" class="tray-close" type="button" aria-label="إغلاق">×</button></div><div class="sticker-add-row"><button class="sticker-add-tile" id="addStickerTile" type="button" aria-label="إضافة ستيكر"><span>＋</span><small>${isEnglishUi()?"Add":"إضافة"}</small></button></div><div class="sticker-grid">${allStickers.map((st,i)=>`<div class="sticker-library-item"><button class="sticker-pick-tile" data-sticker="${i}" type="button" aria-label="${$safe(st.label||"ستيكر")}"><img src="${$safe(st.src)}" alt="${$safe(st.label||"ستيكر")}" loading="lazy"></button>${st.shared&&SHARED_EMOJI_ADMINS.includes(currentUser?.uid)?`<button class="sticker-delete" data-delete-sticker="${$safe(st.id)}" type="button" title="حذف">×</button>`:""}</div>`).join("")}</div></div>`;
+ const canDelete=SHARED_EMOJI_ADMINS.includes(currentUser?.uid);
+ const deleteMode=canDelete&&tray.dataset.deleteMode==='true';
+ tray.innerHTML=`<div class="sticker-only-library"><div class="sticker-tray-heading"><b>${isEnglishUi()?'Stickers':'الستيكرات'}</b><button id="stickerTrayClose" class="tray-close" type="button" aria-label="إغلاق">×</button></div><div class="sticker-add-row"><button class="sticker-add-tile" id="addStickerTile" type="button" aria-label="إضافة ستيكر"><span>＋</span><small>${isEnglishUi()?"Add":"إضافة"}</small></button>${canDelete?`<button class="sticker-delete-mode" id="stickerDeleteMode" type="button" aria-pressed="${deleteMode}">${deleteMode?(isEnglishUi()?'Cancel deletion':'إلغاء الحذف'):(isEnglishUi()?'Delete':'حذف')}</button>`:''}</div><div class="sticker-grid">${allStickers.map((st,i)=>`<div class="sticker-library-item"><button class="sticker-pick-tile" data-sticker="${i}" type="button" aria-label="${$safe(st.label||"ستيكر")}"><img src="${$safe(st.src)}" alt="${$safe(st.label||"ستيكر")}" loading="lazy"></button>${deleteMode&&st.shared&&canDelete?`<button class="sticker-delete" data-delete-sticker="${$safe(st.id)}" type="button" title="حذف">×</button>`:""}</div>`).join("")}</div></div>`;
  tray.querySelector('#stickerTrayClose')?.addEventListener('click',()=>tray.classList.add('hidden'));
  tray.querySelector('#addStickerTile').onclick=()=>{$('stickerUploadInput').value='';$('stickerUploadInput').click()};
- tray.querySelectorAll('[data-delete-sticker]').forEach(btn=>btn.onclick=async()=>{if(!SHARED_EMOJI_ADMINS.includes(currentUser?.uid))return;const sid=btn.dataset.deleteSticker;if(!await askElegantDelete(isEnglishUi()?'Delete this shared sticker?':'تحذف الستيكر ده من عند الكل؟'))return;try{await deleteDoc(doc(db,'stickers',sid));toast(isEnglishUi()?'Sticker removed':'تم حذف الستيكر');}catch(e){console.error(e);toast('تعذر حذف الستيكر');}});
+ tray.querySelector('#stickerDeleteMode')?.addEventListener('click',()=>{
+  tray.dataset.deleteMode=deleteMode?'false':'true';renderStickerTray();
+ });
+ tray.querySelectorAll('[data-delete-sticker]').forEach(btn=>btn.onclick=async()=>{
+  if(!SHARED_EMOJI_ADMINS.includes(currentUser?.uid))return;
+  const sid=btn.dataset.deleteSticker;
+  if(!await askElegantDelete(isEnglishUi()?'Delete this shared sticker?':'تحذف الستيكر ده من عند الكل؟'))return;
+  try{await deleteDoc(doc(db,'stickers',sid));toast(isEnglishUi()?'Sticker removed':'تم حذف الستيكر');renderStickerTray();}
+  catch(e){console.error(e);toast('تعذر حذف الستيكر');}
+ });
  tray.querySelectorAll('[data-sticker]').forEach(b=>b.onclick=async()=>{
    const sticker=allStickers[Number(b.dataset.sticker)].src;
    try{
@@ -1954,7 +1997,12 @@ function renderStickerTray(){
    }catch(e){console.error(e);toast('تعذر إرسال الملصق')}
  });
 }
-
+document.addEventListener('pointerdown',e=>{
+ const tray=$('stickerTray');
+ if(!tray||tray.classList.contains('hidden'))return;
+ if(e.target.closest('#stickerTray')||e.target.closest('#stickerBtn'))return;
+ tray.classList.add('hidden');
+});
 $("stickerUploadInput").addEventListener("change",async e=>{
  const file=e.target.files?.[0];if(!file)return;
  if(!file.type.startsWith("image/")&&!/\.gif$/i.test(file.name)){toast("اختاري صورة أو GIF فقط");return;}

@@ -6306,3 +6306,78 @@ body.amoled-mode{--tray-bg:#050505;--tray-ink:#f5f5f5;--tray-border:#292929;--tr
   width:3.25em!important;height:3.25em!important;max-width:68px!important;max-height:68px!important;
   vertical-align:middle!important;margin:0!important;
 }
+
+
+/* Gentle polish: soften high-contrast edges without changing the app layout. */
+.login-card,.input-wrap,.members span,.primary-btn,.tool-btn,.composer-media-toggle,
+.custom-emoji-library,.custom-emoji-item button,.tray-close,.modal-card,.settings-card {
+  -webkit-tap-highlight-color: transparent;
+}
+.login-card,.input-wrap,.members span,.primary-btn,.tool-btn,.composer-media-toggle,
+.custom-emoji-library,.modal-card,.settings-card {
+  transition: background-color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease;
+}
+body.amoled-mode .members span {
+  background:linear-gradient(145deg,#111014,#08080b)!important;
+  border-color:#302a38!important;
+  color:#eee7f6!important;
+  box-shadow:inset 0 1px 0 #ffffff0a,0 3px 12px #0008!important;
+}
+body.amoled-mode .login-card {
+  background:#08080b!important;
+  border-color:#28232f!important;
+  box-shadow:0 20px 60px #000!important;
+}
+body.amoled-mode .login-card .members span:nth-child(1) {
+  border-color:#3a3346!important;color:#e8ddf5!important;
+}
+body.amoled-mode .login-card .members span:nth-child(2) {
+  border-color:#343044!important;color:#e4def5!important;
+}
+body.amoled-mode .login-card .members span:nth-child(3) {
+  border-color:#403044!important;color:#f0dff0!important;
+}
+body.dark-mode:not(.amoled-mode) .members span {
+  background:linear-gradient(145deg,#292735,#24222f)!important;
+  border-color:#454052!important;
+  box-shadow:inset 0 1px 0 #ffffff08,0 3px 10px #0002!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  .login-card,.input-wrap,.members span,.primary-btn,.tool-btn,.composer-media-toggle,
+  .custom-emoji-library,.modal-card,.settings-card {transition:none!important}
+}
+
+
+/* Custom emoji tray follows the composer when it grows */
+#customEmojiTray.custom-emoji-tray:not(.hidden){
+ bottom:var(--custom-emoji-tray-bottom,92px)!important;
+}
+/* Deletion controls appear only after entering delete mode */
+.custom-emoji-add-row{gap:7px}
+.custom-emoji-add-row #customEmojiDeleteMode{
+ border:1px solid var(--tray-border);border-radius:10px;padding:5px 9px;
+ min-height:30px;font-size:11px;background:var(--tray-add-bg);color:var(--tray-ink);
+ cursor:pointer;transition:background-color .18s ease,border-color .18s ease,transform .18s ease;
+}
+.custom-emoji-add-row #customEmojiDeleteMode[aria-pressed="true"]{
+ border-color:rgba(220,92,125,.55);background:rgba(220,92,125,.12);
+}
+.custom-emoji-delete{display:none!important}
+#customEmojiTray[data-delete-mode="true"] .custom-emoji-delete{
+ display:flex!important;align-items:center;justify-content:center;
+}
+
+
+/* Sticker library delete mode mirrors custom emoji library */
+.sticker-add-row{gap:7px}
+.sticker-delete-mode{
+ border:1px solid var(--tray-border)!important;border-radius:10px!important;
+ padding:5px 9px!important;min-height:30px!important;font-size:11px!important;
+ background:var(--tray-add-bg)!important;color:var(--tray-ink)!important;
+ cursor:pointer;transition:background-color .18s ease,border-color .18s ease,transform .18s ease;
+}
+.sticker-delete-mode[aria-pressed="true"]{
+ border-color:rgba(220,92,125,.55)!important;background:rgba(220,92,125,.12)!important;
+}
+.sticker-delete{display:none!important}
+#stickerTray[data-delete-mode="true"] .sticker-delete{display:flex!important;align-items:center;justify-content:center}

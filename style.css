@@ -6551,3 +6551,37 @@ html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
 @media(max-width:760px){
   .snowball-command-menu{max-height:204px!important;width:min(460px,calc(100vw - 24px))!important}
 }
+
+/* Stable bidirectional layout for mixed Arabic and Latin message text. */
+.message-bidi-text,
+.message .reply-quote > span,
+.message-media-content > p {
+  unicode-bidi: plaintext;
+  text-align: start;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.message-bidi-text a,
+.message-bidi-text .mention-tag {
+  unicode-bidi: isolate;
+}
+.snowball-mention-tag {
+  color: #ec65c8 !important;
+  background: rgba(236,101,200,.13) !important;
+}
+
+/* SnowBall profile and identity overrides */
+.snowball-mention-tag,.snowball-mention-tag:hover,.snowball-mention-tag:focus{color:#fff!important;-webkit-text-fill-color:#fff!important;background:transparent!important;text-decoration:none!important;box-shadow:none!important;border:0!important}
+.snowball-message .message-avatar{border:0!important;outline:0!important;box-shadow:none!important}
+.snowball-message .message-avatar:before,.snowball-message .message-avatar:after{display:none!important}
+.snowball-member-row{width:100%;text-align:start;cursor:pointer;background:transparent;color:inherit;font:inherit;border:0}
+.snowball-member-row .group-member-avatar{border:0!important;box-shadow:none!important}
+.snowball-typing-status{display:block;width:100%;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.055);color:var(--ink,#fff);font-weight:700}
+
+/* SnowBall profile and identity overrides */
+.snowball-mention-tag,.snowball-mention-tag:hover,.snowball-mention-tag:focus{color:#fff!important;-webkit-text-fill-color:#fff!important;background:transparent!important;text-decoration:none!important;box-shadow:none!important;border:0!important}
+.snowball-message .message-avatar{border:0!important;outline:0!important;box-shadow:none!important}
+.snowball-message .message-avatar:before,.snowball-message .message-avatar:after{display:none!important}
+.snowball-member-row{width:100%;text-align:start;cursor:pointer;background:transparent;color:inherit;font:inherit;border:0}
+.snowball-member-row .group-member-avatar{border:0!important;box-shadow:none!important}
+.snowball-typing-status{display:block;width:100%;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.055);color:var(--ink,#fff);font-weight:700}

@@ -36,7 +36,7 @@ document.addEventListener("error",event=>{
   if(img.closest(".avatar,.contact-avatar-wrap,.sidebar-mini-contact,.stories-friend-avatar,.stories-self-avatar,.chat-avatar-decoration,.group-avatar,.message-avatar,.public-profile-avatar")){
     img.remove();
   }
-},true); let currentUser=null,currentProfile=null,activeChat=null,stopMessages=null,stopPinnedMessages=null,chatOpenVersion=0,replyTarget=null,editingId=null,selectedAvatarFile=null,selectedBannerFile=null;
+},true); let currentUser=null,currentProfile=null,activeChat=null,stopMessages=null,stopPinnedMessages=null,stopGroupMeta=null,chatOpenVersion=0,replyTarget=null,editingId=null,selectedAvatarFile=null,selectedBannerFile=null;
 const unreadStops=new Map(), unreadCounts=new Map();
 let sharedStickers=[],stopSharedStickers=null;
 let activeMessagesCache=[],activeGroupMeta={name:"S.T.M 🌷",photoURL:"",bannerURL:"",admins:[]};
@@ -228,10 +228,10 @@ function renderMessageTextMarkup(value){
  let escaped=$safe(value);
  escaped=escaped.replace(/\:ce-([\w-]+)\:/g,(token,id)=>{const item=sharedCustomEmojis.find(e=>e.id===id);return item?`<img class="inline-custom-emoji" src="${$safe(item.url)}" alt="إيموجي" title="${$safe(item.label||'إيموجي')}" loading="lazy">`:token;});
  return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
-   const key=tag.slice(1).toLowerCase(),person=[...userProfiles.values()].find(p=>String(p.username||p.displayName||"").toLowerCase()===key);
+   const key=tag.slice(1).toLowerCase(),person=[...userProfiles.values()].find(p=>[p.username,p.displayName,activeGroupMeta.nicknames?.[p.id]].some(name=>String(name||"").toLowerCase()===key));
    if(!person)return `${space}<span class="mention-tag">${tag}</span>`;
    const c1=person.color1||person.color||colorOf(person),c2=person.color2||c1;
-   return `${space}<span class="mention-tag" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></span>`;
+   return `${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`;
  });
 }
 function nameStyle(p){
@@ -1125,6 +1125,7 @@ function syncMiniDockAfterChatOpen(){window.__bubbleSyncMiniDock?.();}
 
 async function openChat(target){
   const openVersion=++chatOpenVersion;
+  if(target.kind!=="group"&&stopGroupMeta){stopGroupMeta();stopGroupMeta=null;}
   if(stopTypingListener){stopTypingListener();stopTypingListener=null;}
   stopTypingNow();
   activeChat=target;
@@ -1144,7 +1145,7 @@ async function openChat(target){
   $("activeChat").classList.remove("hidden");
   $("chatName").textContent=target.kind==="group"?(activeGroupMeta.name||"S.T.M 🌷"):(target.kind==="self"?"You!":target.displayName||target.username);if(target.kind==="group")$("chatName").style.cssText=`background-image:linear-gradient(120deg,${activeGroupMeta.nameColor||"#a78be8"},${activeGroupMeta.nameColor||"#a78be8"});background-clip:text;-webkit-background-clip:text;color:transparent`;else $("chatName").style.cssText=nameStyle(target);
   $("chatHeader").style.setProperty("--chat-color",target.kind==="group"?"#a78be8":colorOf(target));
-  $("chatSubtitle").textContent=target.kind==="group"?"Samaa · Tuqa · Menna":(target.kind==="self"?"محادثتك الشخصية":"");
+  $("chatSubtitle").textContent=target.kind==="group"?GROUP.participants.map(uid=>{const p=userProfiles.get(uid)||{};return p.displayName||p.username||"عضوة";}).join(" · "):(target.kind==="self"?"محادثتك الشخصية":"");
   $("chatHeader").classList.remove("is-online");
   renderChatAvatar(target);
   updateActiveChatPresence();
@@ -1178,11 +1179,14 @@ async function openChat(target){
     startTypingListener(id);
     if(target.kind==="group"){
       const fresh=await getDoc(ref);
-      activeGroupMeta={name:fresh.data()?.groupName||"S.T.M 🌷",photoURL:fresh.data()?.groupPhotoURL||"",bannerURL:fresh.data()?.groupBannerURL||"",admins:fresh.data()?.admins||[],nameColor:fresh.data()?.groupNameColor||"#a78be8",nameColor2:fresh.data()?.groupNameColor2||"#ec65c8",description:fresh.data()?.groupDescription||""};
+      activeGroupMeta={name:fresh.data()?.groupName||"S.T.M 🌷",photoURL:fresh.data()?.groupPhotoURL||"",bannerURL:fresh.data()?.groupBannerURL||"",admins:fresh.data()?.admins||[],nameColor:fresh.data()?.groupNameColor||"#a78be8",nameColor2:fresh.data()?.groupNameColor2||"#ec65c8",description:fresh.data()?.groupDescription||"",nicknames:fresh.data()?.snowballNicknames||{},snowballGame:fresh.data()?.snowballGame||null};
+      if(stopGroupMeta){stopGroupMeta();stopGroupMeta=null;}
+      stopGroupMeta=onSnapshot(ref,snapshot=>{if(!snapshot.exists()||openVersion!==chatOpenVersion)return;const d=snapshot.data()||{};activeGroupMeta={...activeGroupMeta,name:d.groupName||activeGroupMeta.name,admins:d.admins||[],nicknames:d.snowballNicknames||{},snowballGame:d.snowballGame||null,description:d.groupDescription||activeGroupMeta.description};renderGroupMembers();const sub=$("chatSubtitle");if(sub)sub.textContent=GROUP.participants.map(uid=>{const profile=userProfiles.get(uid)||{};return activeGroupMeta.nicknames?.[uid]||profile.displayName||profile.username||"عضوة";}).join(" · ");});
       if(false && currentProfile?.username?.toLowerCase()==="tuqa"&&!activeGroupMeta.admins.includes(currentUser.uid)){
         activeGroupMeta.admins=[currentUser.uid,...activeGroupMeta.admins];
         await updateDoc(ref,{admins:activeGroupMeta.admins});
       }
+      $("chatSubtitle").textContent=GROUP.participants.map(uid=>{const profile=userProfiles.get(uid)||{};return activeGroupMeta.nicknames?.[uid]||profile.displayName||profile.username||"عضوة";}).join(" · ");
       $("chatName").innerHTML=nameMarkup(activeGroupMeta.name,{color1:activeGroupMeta.nameColor||"#a78be8",color2:activeGroupMeta.nameColor2||"#ec65c8"});$("chatName").style.backgroundImage="none";$("chatName").style.color="inherit";renderChatAvatar(target);
       const groupNameNode=$("contacts").querySelector(".contact strong");if(groupNameNode)groupNameNode.textContent=activeGroupMeta.name;
     }
@@ -1664,15 +1668,17 @@ function beginMessageGestures(row,m,el){
 
 function messageNode(m){
   const mine=m.senderId===currentUser.uid,el=document.createElement('article');
-  el.className=`message ${mine?'mine':'theirs'}`;el.id=`message-${m.id}`;
+  el.className=`message ${mine?'mine':'theirs'} ${m.senderId==="snowball-bot"||m.bot===true?'snowball-message':''}`;el.id=`message-${m.id}`;
   const sender=(m.senderId===currentUser.uid?currentProfile:userProfiles.get(m.senderId))||{};
-  const senderPhoto=m.senderPhotoURL||sender.photoURL||'';
+  const isSnowBall=m.senderId==="snowball-bot"||m.bot===true;
+  const senderPhoto=isSnowBall?"./snowball-avatar.png":(m.senderPhotoURL||sender.photoURL||'');
   const senderColor=sender.id?colorOf(sender):(m.senderColor||colorOf(sender));
   el.style.setProperty('--sender-color',senderColor);
-  const senderInitial=(m.senderName||sender.displayName||sender.username||'♡').slice(0,1);
+  const displaySenderName=isGroup()?(activeGroupMeta.nicknames?.[m.senderId]||m.senderName):(m.senderName);
+  const senderInitial=(displaySenderName||sender.displayName||sender.username||'♡').slice(0,1);
   const avatar=document.createElement('div');avatar.className='avatar message-avatar';avatar.style.setProperty('--user-color',senderColor);avatar.style.backgroundImage=avatarGradient(sender);
   avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+(sender.decoration?`<span class="chat-avatar-decoration"><img src="${decorationUrl(sender.decoration)}" alt=""></span>`:"");
-  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span>${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':$safe(m.replyTo.text||"رسالة")}</span></button>`:'';
+  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span>${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة")}</span></button>`:'';
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
@@ -1690,9 +1696,12 @@ function messageNode(m){
   }).join('');
   const storyReply=m.storyReply?`<div class="story-reply-context"><strong>↩ رد على حالتك</strong><span>${$safe(m.storyReply.caption|| (m.storyReply.mediaType==='image'?'📷 صورة حالة':m.storyReply.mediaType==='video'?'🎬 فيديو حالة':'حالة'))}</span></div>`:'';
   const decorated=m.decoration==="envelope"?(envelopeIsOpened(m)?`<div class="envelope-opened-content">${content}</div>`:`<div class="envelope-wrap"><button class="message-envelope" type="button" aria-label="${isEnglishUi()?"Open message":"افتح الرسالة"}"><span class="envelope-art" aria-hidden="true"><i></i><em class="envelope-ribbon"></em><em class="envelope-bow"></em></span><b>${isEnglishUi()?"A letter for you":"رسالة لك"}</b></button><div class="envelope-hidden-content message-decor-content hidden">${content}</div></div>`):m.decoration?`<div class="message-decorated decor-${$safe(m.decoration)}"><span class="message-decor-art" aria-hidden="true"></span><span class="message-decor-emoji" aria-hidden="true"></span><div class="message-decor-content">${content}</div></div>`:content;
-  el.innerHTML=`${!mine?`<small class="sender-name">${nameMarkup(m.senderName||'صديق',sender.id?sender:{color1:senderColor,color2:senderColor})}</small>`:''}${m.pinned?'<div class="pin-mark">📌 مثبتة</div>':''}${m.forwarded?'<div class="forwarded-label">➦ رسالة معاد توجيهها!</div>':''}${storyReply}${reply}${decorated}<div class="message-meta"><time>${timeOf(m.createdAt)}</time>${m.edited?'<span>تم التعديل</span>':''}${mine?messageReceiptMarkup(m):''}</div><div class="reaction-list">${reactions}</div>`;
+  const snowballGameMarkup=m.botGame?.type==="xo"?`<div class="snowball-xo-board" data-xo-turn="${$safe(m.botGame.turn||'')}">${(m.botGame.board||[]).map((cell,index)=>`<button type="button" data-xo-cell="${index}" ${cell||m.botGame.turn!==currentUser.uid?'disabled':''}>${$safe(cell||'')}</button>`).join('')}</div>`:'';
+  el.innerHTML=`${!mine?`<small class="sender-name">${nameMarkup(displaySenderName||'صديق',sender.id?sender:{color1:senderColor,color2:senderColor})}</small>`:''}${m.pinned?'<div class="pin-mark">📌 مثبتة</div>':''}${m.forwarded?'<div class="forwarded-label">➦ رسالة معاد توجيهها!</div>':''}${storyReply}${reply}${decorated}${snowballGameMarkup}<div class="message-meta"><time>${timeOf(m.createdAt)}</time>${m.edited?'<span>تم التعديل</span>':''}${mine?messageReceiptMarkup(m):''}</div><div class="reaction-list">${reactions}</div>`;
   const row=document.createElement('div');row.className=`message-row ${mine?'mine':'theirs'}`;row.append(avatar,el);
-  if(sender.id||m.senderId){avatar.classList.add("clickable-message-avatar");avatar.setAttribute("role","button");avatar.setAttribute("tabindex","0");const openSender=()=>openPublicProfile(sender.id?sender:(userProfiles.get(m.senderId)||{id:m.senderId,displayName:m.senderName,photoURL:senderPhoto}));avatar.addEventListener("click",openSender);avatar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openSender()}})}
+  row.querySelectorAll('[data-mention-uid]').forEach(button=>button.addEventListener('click',()=>{const profile=userProfiles.get(button.dataset.mentionUid);if(profile)openPublicProfile(profile);}));
+  row.querySelectorAll('[data-xo-cell]').forEach(button=>button.addEventListener('click',()=>{const board=m.botGame;if(!board||board.turn!==currentUser.uid||button.disabled)return;button.disabled=true;sendSnowballCommand(`/xo ${Number(button.dataset.xoCell)+1}`,activeThreadId()).catch(error=>{console.error(error);toast(error.message||'تعذر تنفيذ الحركة');button.disabled=false;});}));
+  if((sender.id||m.senderId)&&m.senderId!=="snowball-bot"&&!m.bot){avatar.classList.add("clickable-message-avatar");avatar.setAttribute("role","button");avatar.setAttribute("tabindex","0");const openSender=()=>openPublicProfile(sender.id?sender:(userProfiles.get(m.senderId)||{id:m.senderId,displayName:m.senderName,photoURL:senderPhoto}));avatar.addEventListener("click",openSender);avatar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openSender()}})}
   row.querySelectorAll('.reaction-chip').forEach(btn=>btn.onclick=()=>reactTo(m,btn.dataset.emoji));
   row.querySelector(".message-envelope")?.addEventListener("click",e=>{
     const button=e.currentTarget,wrap=button.closest(".envelope-wrap"),hidden=wrap?.querySelector(".envelope-hidden-content");
@@ -1804,10 +1813,10 @@ function attachMentionPicker(input,menu,getKind){
   let active=[];
   const close=()=>{menu.classList.add("hidden");menu.innerHTML="";active=[];};
   input.addEventListener("input",()=>{
-    const caret=input.selectionStart??input.value.length, before=input.value.slice(0,caret),match=before.match(/(?:^|\s)@([\w\u0600-\u06FF.]*)$/);
+    const caret=input.selectionStart??input.value.length, before=input.value.slice(0,caret);if(/^\/(?:nick|unnick|compliment|roast|love|hug|rate|slap|tod|xo|pick|ship)\s+@?[\w\u0600-\u06FF.-]*$/i.test(before)){close();return;}const match=before.match(/(?:^|\s)@([\w\u0600-\u06FF.]*)$/);
     if(!match){close();return;}
     const queryText=match[1].toLowerCase();
-    active=mentionCandidates(getKind()).filter(p=>String(p.username||p.displayName||"").toLowerCase().includes(queryText)).slice(0,8);
+    active=mentionCandidates(getKind()).filter(p=>[p.username,p.displayName,activeGroupMeta?.nicknames?.[p.id]].some(n=>String(n||"").toLowerCase().includes(queryText))).slice(0,8);
     menu.innerHTML="";
     const special=getKind()==="group"?[{token:"everyone",label:"Everyone",hint:"إشعار لكل أعضاء الجروب"},{token:"here",label:"Here",hint:"إشعار للمتصلين والخاملين فقط"}].filter(x=>x.token.includes(queryText)):[];
     if(!active.length&&!special.length){close();return;}
@@ -1824,6 +1833,105 @@ function attachMentionPicker(input,menu,getKind){
 }
 attachMentionPicker($("messageInput"),$("chatMentionMenu"),()=>isGroup()?"group":"none");
 
+const SNOWBALL_COMMANDS=[
+ ['/help','General','قائمة الأوامر','Show all available commands'],
+ ['/members','General','عرض عضوات الجروب','List group members'], ['/group','General','معلومات الجروب','Show group information'],
+ ['/joke','Fun','نكتة سريعة','Tell a quick joke'], ['/meme','Fun','تعليق مضحك','Drop a funny comment'],
+ ['/fact','Fun','معلومة غريبة','Share a fun fact'], ['/quote','Fun','اقتباس لطيف','Share a quote'],
+ ['/compliment','Fun','مجاملة','Send a compliment to a member','member'], ['/roast','Fun','هزار خفيف','Playfully tease a member','member'],
+ ['/ship','Fun','اختيار ثنائي مضحك','Pair two members for fun','two'], ['/love','Fun','رسالة لطيفة','Send a sweet message','member'],
+ ['/hug','Fun','حضن افتراضي','Send a virtual hug','member'], ['/rate','Fun','تقييم عشوائي','Give a random rating','member'],
+ ['/slap','Fun','ضربة مخدة كرتونية','A harmless pillow bonk','member'],
+ ['/coin','Games','رمي عملة','Flip a coin'], ['/roll','Games','رمي نرد','Roll a dice'], ['/guess','Games','تخمين رقم','Guess a number'],
+ ['/riddle','Games','لغز','Start a riddle'], ['/quiz','Games','سؤال معلومات','Start a quick quiz'],
+ ['/wouldyourather','Games','اختاري بين حاجتين','Choose between two options'], ['/pick','Games','اختيار عضو عشوائيًا','Pick a random member'],
+ ['/xo','Games','تحدي XO','Start XO with a member','member'], ['/truth','Games','سؤال صراحة','Ask a truth question'],
+ ['/dare','Games','تحدي جرأة','Give a dare'], ['/tod','Games','تحدي بين عضوين','Start a truth-or-dare match','member'],
+ ['/wordgame','Games','لعبة الكلمات','Start a word game'], ['/emojiquiz','Games','خمني بالإيموجي','Guess the movie from emojis'],
+ ['/memory','Games','لعبة الذاكرة','Start a memory challenge'], ['/fastanswer','Games','إجابة سريعة','Start a speed round'],
+ ['/hangman','Games','تخمين كلمة','Start hangman'], ['/math','Games','حساب سريع','Start a math challenge'],
+ ['/cancelgame','Games','إلغاء اللعبة الحالية','Cancel the current game'],
+ ['/nick','Group Admin','تغيير الاسم داخل الجروب','Set a member nickname','member-admin'],
+ ['/unnick','Group Admin','استعادة الاسم الأصلي','Restore a member original name','member-admin'],
+ ['/nicknames','Group Admin','عرض الأسماء المستعارة','List custom member names']
+];
+const commandInput=$("messageInput"),commandMenu=$("snowballCommandMenu");
+function positionSnowballCommandMenu(){
+ if(!commandMenu||commandMenu.classList.contains('hidden'))return;
+ const conversation=document.querySelector('.chat-view > .conversation')||document.querySelector('.conversation');
+ const composer=document.getElementById('messageForm');
+ if(!conversation||!composer)return;
+ const area=conversation.getBoundingClientRect(),form=composer.getBoundingClientRect();
+ const gutter=12,width=Math.max(180,Math.min(460,area.width-gutter*2));
+ const left=Math.max(gutter,Math.min(area.right-gutter-width,area.left+gutter));
+ const topLimit=Math.max(area.top+gutter,form.top-220);
+ commandMenu.style.position='fixed';
+ commandMenu.style.setProperty('left',`${left}px`,'important');
+ commandMenu.style.setProperty('right','auto','important');
+ commandMenu.style.setProperty('width',`${width}px`,'important');
+ commandMenu.style.setProperty('max-width',`${Math.max(180,area.width-gutter*2)}px`,'important');
+ commandMenu.style.bottom='auto';
+ commandMenu.style.top=`${Math.max(area.top+gutter,form.top-Math.min(204,Math.max(120,form.top-area.top-24))-9)}px`;
+ commandMenu.style.setProperty('max-height',`${Math.max(120,Math.min(204,form.top-area.top-24))}px`,'important');
+}
+window.addEventListener('resize',positionSnowballCommandMenu,{passive:true});
+window.visualViewport?.addEventListener('resize',positionSnowballCommandMenu,{passive:true});
+const snowballLayoutObserver=new MutationObserver(()=>requestAnimationFrame(positionSnowballCommandMenu));
+const chatLayoutRoot=document.querySelector('.chat-view');
+if(chatLayoutRoot)snowballLayoutObserver.observe(chatLayoutRoot,{attributes:true,attributeFilter:['class','style']});
+function commandMemberOptions(query){
+ return mentionCandidates("group").filter(p=>[p.username,p.displayName,activeGroupMeta?.nicknames?.[p.id]].some(n=>String(n||"").toLowerCase().includes(query.toLowerCase()))).slice(0,12);
+}
+function renderSnowballCommands(){
+ if(!commandInput||!commandMenu||!isGroup())return;
+ const value=commandInput.value,caret=commandInput.selectionStart??value.length,before=value.slice(0,caret);
+ const parameter=before.match(/^\/(nick|unnick|compliment|roast|love|hug|rate|slap|tod|xo|pick|ship)\s+@?([\w\u0600-\u06FF.-]*)$/i);
+ if(parameter){
+   const cmd='/'+parameter[1].toLowerCase(),query=parameter[2]||'',people=commandMemberOptions(query);
+   if(!people.length){commandMenu.classList.add('hidden');return;}
+   commandMenu.dataset.menuMode='members';
+   commandMenu.innerHTML=`<div class="snowball-picker-heading">${isEnglishUi()?'Choose a member':'اختيار عضو'}</div>`+people.map(person=>{
+     const label=person.displayName||person.username||'عضو',username=person.username||person.displayName||'member';
+     return `<button type="button" class="snowball-command-option snowball-member-option" data-member-username="${$safe(username)}"><span class="snowball-command-icon">👤</span><span><b>${$safe(label)}</b><small>@${$safe(username)}</small></span></button>`;
+   }).join('');
+   commandMenu.classList.remove('hidden');
+   requestAnimationFrame(positionSnowballCommandMenu);
+   commandMenu.querySelectorAll('[data-member-username]').forEach(btn=>{
+     btn.addEventListener('mousedown',e=>e.preventDefault());
+     btn.onclick=()=>{
+       const at=before.lastIndexOf('@'),start=at>=0?at:before.length,token='@'+btn.dataset.memberUsername+' ';
+       commandInput.value=value.slice(0,start)+token+value.slice(caret);
+       const next=start+token.length;commandInput.focus();commandInput.setSelectionRange(next,next);
+       commandMenu.classList.add('hidden');
+       
+     };
+   });
+   return;
+ }
+ const match=value.match(/^\/([a-z]*)$/i);
+ if(!match){commandMenu.classList.add('hidden');return;}
+ const q=match[1].toLowerCase(),found=SNOWBALL_COMMANDS.filter(x=>x[0].slice(1).startsWith(q));
+ if(!found.length){commandMenu.classList.add('hidden');return;}
+ commandMenu.dataset.menuMode='commands';
+ commandMenu.innerHTML=found.map(x=>`<button type="button" class="snowball-command-option" data-command="${x[0]}"><span class="snowball-command-icon">🎀</span><span><b>${x[0]}</b><small>${isEnglishUi()?x[3]:x[2]}</small></span><span class="snowball-command-category">${x[1]}</span></button>`).join('');
+ commandMenu.classList.remove('hidden');
+ requestAnimationFrame(positionSnowballCommandMenu);
+ commandMenu.querySelectorAll('[data-command]').forEach(btn=>{
+   btn.addEventListener('mousedown',e=>e.preventDefault());
+   btn.onclick=()=>{
+     const def=SNOWBALL_COMMANDS.find(x=>x[0]===btn.dataset.command);
+     commandInput.value=btn.dataset.command+(def?.[4]?' @':'');
+     commandInput.focus();commandInput.setSelectionRange(commandInput.value.length,commandInput.value.length);
+     renderSnowballCommands();
+   };
+ });
+}
+commandInput?.addEventListener('input',renderSnowballCommands);
+commandInput?.addEventListener('keydown',e=>{if(e.key==='Escape')commandMenu?.classList.add('hidden');if(e.key==='Tab'&&!commandMenu?.classList.contains('hidden')){const first=commandMenu.querySelector('[data-command], [data-member-username]');if(first){e.preventDefault();first.click();}}});
+async function sendSnowballCommand(text,threadId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowball',threadId,text})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.detail||'تعذر تشغيل SnowBall');return data;}
+async function sendSnowballAnswer(text,threadId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballAnswer',threadId,text})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر التحقق من إجابة اللعبة');return data;}
+async function sendSnowballMention(text,threadId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballMention',threadId,text})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر مناداة SnowBall');return data;}
+
 $("messageForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const input=$("messageInput"),text=input.value.trim();
@@ -1831,6 +1939,10 @@ $("messageForm").addEventListener("submit",async e=>{
   if((!text&&!files.length&&!selectedChatMediaFile)||!activeChat)return;
   const tid=activeThreadId(),file=files[0]||selectedChatMediaFile;
   try{
+    if(!editingId && isGroup() && text.startsWith('/') && !files.length && !selectedChatMediaFile){
+      const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
+      await sendSnowballCommand(text,tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
+    }
     if(editingId){
       if(!text)return toast("اكتب نص الرسالة الأول");
       await updateDoc(doc(db,"threads",tid,"messages",editingId),{text,edited:true,editedAt:serverTimestamp()});editingId=null;
@@ -1841,7 +1953,7 @@ $("messageForm").addEventListener("submit",async e=>{
       const mentionMode=isGroup()?( /(^|\s)@everyone\b/i.test(text)?"everyone":/(^|\s)@here\b/i.test(text)?"here":""):"";const payload={...(text?{text}:{}),...(mediaUrl?{mediaUrl,mediaType}:{}),...(mediaItems.length?{mediaItems,mediaType:"images"}:{}),...(mentionMode?{mentionMode}:{}),...(isGroup()?{mentionTargets:(GROUP.participants||[]).filter(id=>{const p=userProfiles.get(id);if(mentionMode==="everyone")return true;if(mentionMode==="here")return !!p&&presenceInfo(p).online;return !!p&&text.toLowerCase().includes("@"+String(p.displayName||p.username||"").toLowerCase());})}:{}),senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp()};
       if(selectedMessageDecoration)payload.decoration=selectedMessageDecoration;
       if(replyTarget)payload.replyTo=buildReplyReference(replyTarget);
-      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>notifyRecipients(tid,sent.id)).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
+      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text&&!text.startsWith('/')){if(activeGroupMeta.snowballGame)sendSnowballAnswer(text,tid).catch(error=>console.warn('SnowBall game answer check failed:',error));if(/@snowball\b/i.test(text))sendSnowballMention(text,tid).catch(error=>console.warn('SnowBall mention failed:',error));}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
     }
     input.value="";input.style.height="auto";selectedMessageDecoration="";updateDecorationButton();replyTarget=null;$("replyPreview").classList.add("hidden");clearSelectedChatMedia();
     updateDoc(doc(db,"threads",tid),{updatedAt:serverTimestamp()}).catch(error=>console.warn("Thread timestamp sync pending:",error));
@@ -2051,7 +2163,7 @@ function openGroupSettings(){
 function renderGroupMembers(){
   const list=$("groupMembersList");if(!list)return;
   const isAdmin=isCurrentGroupAdmin();
-  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{},admin=activeGroupMeta.admins.includes(uid),label=person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("");
+  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{},admin=activeGroupMeta.admins.includes(uid),label=activeGroupMeta.nicknames?.[uid]||person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("")+`<div class="group-member-row snowball-member-row"><span class="group-member-avatar"><img src="./snowball-avatar.png" alt=""></span><span class="group-member-identity"><strong>SnowBall 🎀</strong><small>${isEnglishUi()?"Bot":"روبوت"}</small></span><small class="group-role-pill">${isEnglishUi()?"Bot":"روبوت"}</small></div>`;
   list.querySelectorAll("[data-role-uid]").forEach(button=>button.addEventListener("click",()=>{const uid=button.dataset.roleUid;if(uid==="akY0uToWRiOIC6cibQO2rx4nt3f2")return;activeGroupMeta.admins=activeGroupMeta.admins.includes(uid)?activeGroupMeta.admins.filter(x=>x!==uid):[...activeGroupMeta.admins,uid];renderGroupMembers();}));
 }
 

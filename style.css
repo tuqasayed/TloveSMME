@@ -6381,3 +6381,173 @@ body.dark-mode:not(.amoled-mode) .members span {
 }
 .sticker-delete{display:none!important}
 #stickerTray[data-delete-mode="true"] .sticker-delete{display:flex!important;align-items:center;justify-content:center}
+
+/* SnowBall bot and command picker */
+.snowball-command-menu{position:absolute;left:8px;right:8px;bottom:calc(100% + 8px);z-index:80;max-height:min(340px,48vh);overflow:auto;padding:7px;border:1px solid var(--tray-border);border-radius:16px;background:var(--panel-bg,var(--surface,#fff));box-shadow:0 12px 34px rgba(0,0,0,.2);display:grid;gap:4px}
+.snowball-command-menu.hidden{display:none}
+.snowball-command-option{display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;border:0;border-radius:11px;background:transparent;color:var(--text-color,inherit);text-align:start;cursor:pointer}
+.snowball-command-option:hover,.snowball-command-option:focus{background:rgba(220,105,180,.12);outline:none}
+.snowball-command-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:11px;background:rgba(236,101,200,.13)}
+.snowball-command-option b,.snowball-command-option small{display:block}.snowball-command-option small{margin-top:2px;opacity:.68;font-size:11px}
+.message.snowball-message{border:1px solid rgba(236,101,200,.3);background:linear-gradient(145deg,rgba(236,101,200,.10),rgba(167,139,232,.10));box-shadow:0 4px 16px rgba(183,91,169,.08)}
+.message.snowball-message .sender-name{color:#d85ab5;font-weight:800}
+.message-row.theirs:has(.snowball-message) .message-avatar{border:2px solid rgba(236,101,200,.55);box-shadow:0 0 0 3px rgba(236,101,200,.10)}
+.snowball-member-row .group-member-avatar{overflow:hidden;border:2px solid rgba(236,101,200,.45)}
+.snowball-member-row .group-member-avatar img{width:100%;height:100%;object-fit:cover}
+.mention-host{position:relative}
+.snowball-xo-board{display:grid;grid-template-columns:repeat(3,minmax(48px,64px));gap:6px;margin:12px 0 4px;max-width:210px}
+.snowball-xo-board button{aspect-ratio:1;border:1px solid rgba(220,105,180,.35);border-radius:12px;background:rgba(255,255,255,.55);color:#c34d9b;font-size:23px;font-weight:800;cursor:pointer}
+.snowball-xo-board button:disabled{opacity:.72;cursor:default}
+.snowball-xo-board button:not(:disabled):hover{background:rgba(236,101,200,.16)}
+.mention-profile-link{font:inherit;cursor:pointer;padding:0 2px;border:0;background:transparent}
+.mention-profile-link:hover{text-decoration:underline;text-underline-offset:2px}
+
+
+/* SnowBall command picker: theme-aware, four visible rows with native scrolling */
+.snowball-command-menu{--sb-menu-bg:#fff;--sb-menu-ink:#24212b;--sb-menu-line:rgba(35,28,48,.13);position:absolute;left:0;right:0;bottom:calc(100% + 9px);z-index:120;display:flex;flex-direction:column;gap:3px;max-height:min(232px,42vh);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding:7px;border:1px solid var(--sb-menu-line);border-radius:15px;background:var(--sb-menu-bg);color:var(--sb-menu-ink);box-shadow:0 12px 34px rgba(0,0,0,.17)}
+.snowball-command-menu.hidden{display:none}
+.snowball-command-option{flex:0 0 52px;min-height:52px;max-height:52px;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;border-radius:10px;background:transparent;color:inherit;text-align:start;cursor:pointer}
+.snowball-command-option:hover,.snowball-command-option:focus-visible{background:color-mix(in srgb,var(--theme-color,#d85ab5) 12%,transparent);outline:none}
+.snowball-command-icon{display:grid;place-items:center;width:34px;height:34px;flex:0 0 34px;border-radius:10px;background:color-mix(in srgb,var(--theme-color,#d85ab5) 14%,transparent)}
+.snowball-command-option b,.snowball-command-option small{display:block;min-width:0}.snowball-command-option b{font-size:13px;font-weight:800}.snowball-command-option small{margin-top:2px;opacity:.72;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.snowball-command-category{margin-inline-start:auto;opacity:.58;font-size:10px;white-space:nowrap}.snowball-picker-heading{flex:0 0 auto;padding:5px 9px 7px;font-size:11px;font-weight:800;opacity:.7}
+body.dark-mode .snowball-command-menu{--sb-menu-bg:#202027;--sb-menu-ink:#f4f2f7;--sb-menu-line:#393640;box-shadow:0 14px 36px rgba(0,0,0,.42)}
+body.amoled-mode .snowball-command-menu{--sb-menu-bg:#050505;--sb-menu-ink:#f5f5f7;--sb-menu-line:#292929;box-shadow:0 14px 36px rgba(0,0,0,.8)}
+body.amoled-mode .snowball-command-option:hover,body.dark-mode .snowball-command-option:hover{background:color-mix(in srgb,var(--theme-color,#d85ab5) 19%,#111)}
+.mention-host{position:relative;min-width:0}.reply-quote .inline-custom-emoji{width:22px;height:22px;object-fit:contain;vertical-align:middle;display:inline-block}
+
+
+/* SnowBall command picker — refined layout when the sidebar is expanded. */
+.snowball-command-menu {
+  width:100%;
+  max-width:460px;
+  box-sizing:border-box;
+  inset-inline-start:auto;
+  inset-inline-end:0;
+  direction:rtl;
+  gap:5px;
+  max-height:min(310px,46vh);
+  padding:9px;
+  border-radius:20px;
+  border-color:color-mix(in srgb,var(--theme-color,#d85ab5) 25%,var(--sb-menu-line));
+  background:color-mix(in srgb,var(--sb-menu-bg) 94%,transparent);
+  -webkit-backdrop-filter:blur(20px) saturate(1.25);
+  backdrop-filter:blur(20px) saturate(1.25);
+  box-shadow:0 18px 48px rgba(0,0,0,.24),0 0 0 1px rgba(255,255,255,.035) inset;
+}
+.snowball-command-option {
+  display:grid;
+  grid-template-columns:38px minmax(0,1fr) auto;
+  flex:0 0 auto;
+  min-height:58px;
+  max-height:none;
+  padding:8px 10px;
+  gap:11px;
+  border:1px solid transparent;
+  border-radius:14px;
+  text-align:right;
+  transition:background .16s ease,border-color .16s ease,transform .16s ease;
+}
+.snowball-command-option:hover,
+.snowball-command-option:focus-visible {
+  border-color:color-mix(in srgb,var(--theme-color,#d85ab5) 24%,transparent);
+  background:color-mix(in srgb,var(--theme-color,#d85ab5) 11%,transparent);
+}
+.snowball-command-option:active {transform:scale(.99)}
+.snowball-command-icon {
+  width:38px;height:38px;flex-basis:38px;
+  border-radius:13px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--theme-color,#d85ab5) 22%,transparent),rgba(167,139,232,.16));
+  box-shadow:0 3px 10px rgba(180,90,170,.10);
+}
+.snowball-command-option b {font-size:14px;letter-spacing:.1px}
+.snowball-command-option small {font-size:11.5px;line-height:1.45;white-space:normal}
+.snowball-command-category {
+  align-self:center;
+  padding:4px 8px;
+  border:1px solid var(--sb-menu-line);
+  border-radius:999px;
+  background:rgba(160,130,210,.08);
+  font-size:10px;
+}
+.snowball-picker-heading {padding:5px 10px 8px;font-size:12px}
+@media(max-width:760px) {
+  .snowball-command-menu {max-width:min(100%,460px);max-height:min(280px,42vh);border-radius:17px}
+  .snowball-command-option {min-height:54px;padding:7px 8px;gap:8px}
+}
+
+/* Hide scrollbar artwork everywhere without disabling native scrolling. */
+html,body,* {scrollbar-width:none!important;-ms-overflow-style:none!important;}
+html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
+  display:none!important;
+  width:0!important;
+  height:0!important;
+  background:transparent!important;
+}
+/* The contacts pane remains scrollable; only its scrollbar indicator is hidden. */
+#contacts.contacts {
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+
+
+/* SnowBall picker: stay inside the conversation column and show only three rows at once. */
+.mention-host {
+  position:relative!important;
+  min-width:0!important;
+  max-width:100%!important;
+}
+.snowball-command-menu {
+  inset-inline-start:auto!important;
+  inset-inline-end:0!important;
+  width:min(100%,460px)!important;
+  max-width:100%!important;
+  box-sizing:border-box!important;
+  max-height:204px!important; /* three 58px rows + gaps and padding */
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+  scrollbar-width:none!important;
+}
+.snowball-command-menu[data-menu-mode="commands"] .snowball-command-option {
+  flex:0 0 58px!important;
+  min-height:58px!important;
+  max-height:58px!important;
+  box-sizing:border-box!important;
+}
+@media(max-width:760px) {
+  .snowball-command-menu {
+    width:100%!important;
+    max-width:100%!important;
+    max-height:204px!important;
+  }
+}
+
+/* SnowBall picker: size to the conversation column, not the narrow composer input. */
+.snowball-command-menu {
+  position:fixed!important;
+  inset-inline:auto!important;
+  bottom:auto!important;
+  width:min(460px,calc(100vw - 24px))!important;
+  max-width:calc(100vw - 24px)!important;
+  max-height:204px!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:5px!important;
+  padding:9px!important;
+  box-sizing:border-box!important;
+  z-index:10020!important;
+}
+.snowball-command-menu.hidden{display:none!important}
+.snowball-command-menu[data-menu-mode="commands"] .snowball-command-option {
+  flex:0 0 58px!important;
+  min-height:58px!important;
+  max-height:58px!important;
+}
+@media(max-width:760px){
+  .snowball-command-menu{max-height:204px!important;width:min(460px,calc(100vw - 24px))!important}
+}

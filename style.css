@@ -6585,3 +6585,20 @@ html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
 .snowball-member-row{width:100%;text-align:start;cursor:pointer;background:transparent;color:inherit;font:inherit;border:0}
 .snowball-member-row .group-member-avatar{border:0!important;box-shadow:none!important}
 .snowball-typing-status{display:block;width:100%;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.055);color:var(--ink,#fff);font-weight:700}
+
+/* SnowBall permanent text status and GIF banner */
+.snowball-permanent-status{
+  display:flex!important;align-items:center;justify-content:center;
+  min-width:112px;max-width:220px;min-height:84px;padding:12px!important;
+  white-space:normal!important;text-align:center;line-height:1.45;
+  color:#fff!important;font-weight:800;
+  background:linear-gradient(145deg,#8c72d8,#df82bd)!important;
+  border:2px solid rgba(255,255,255,.28)!important;border-radius:20px!important;
+  box-shadow:0 6px 22px rgba(170,110,210,.18);
+}
+.snowball-typing-status{color:#fff!important}
+.stories-friend-card:has(.stories-friend-info b){min-width:0}
+
+/* SnowBall member picker avatars */
+.snowball-member-avatar{overflow:hidden;border-radius:50%;background:var(--surface-2,rgba(236,101,200,.14));font-weight:700;color:var(--theme-color,#d85ab5)}
+.snowball-member-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}

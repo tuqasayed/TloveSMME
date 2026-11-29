@@ -227,16 +227,22 @@ function nameMarkup(value,p){
  const parts=raw.split(/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu);
  return parts.map(part=>/^\p{Extended_Pictographic}/u.test(part)?`<span class="name-emoji">${$safe(part)}</span>`:`<span class="gradient-name-text" style="${nameStyle(p)}">${$safe(part)}</span>`).join("");
 }
-function renderMessageTextMarkup(value){
+function renderMessageTextMarkup(value,interactive=true){
  let escaped=$safe(value);
  escaped=escaped.replace(/\:ce-([\w-]+)\:/g,(token,id)=>{const item=sharedCustomEmojis.find(e=>e.id===id);return item?`<img class="inline-custom-emoji" src="${$safe(item.url)}" alt="إيموجي" title="${$safe(item.label||'إيموجي')}" loading="lazy">`:token;});
- return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
+ return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>interactive?`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`:`${space}<span class="message-link">${url}</span>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
    const key=tag.slice(1).toLowerCase();
-   if(["snowball","snowball🎀"].includes(key))return `${space}<button type="button" class="mention-tag snowball-mention-tag" data-snowball-profile="1" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></button>`;
+   if(["snowball","snowball🎀"].includes(key)){
+     return interactive
+       ?`${space}<button type="button" class="mention-tag snowball-mention-tag" data-snowball-profile="1" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></button>`
+       :`${space}<span class="mention-tag snowball-mention-tag" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></span>`;
+   }
    const person=[...userProfiles.values()].find(p=>[p.username,p.displayName,activeGroupMeta.nicknames?.[p.id]].some(name=>String(name||"").toLowerCase()===key));
    if(!person)return `${space}<span class="mention-tag" dir="auto">${tag}</span>`;
    const c1=person.color1||person.color||colorOf(person),c2=person.color2||c1;
-   return `${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`;
+   return interactive
+     ?`${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`
+     :`${space}<span class="mention-tag mention-profile-link" dir="auto" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></span>`;
  });
 }
 function nameStyle(p){
@@ -1683,7 +1689,7 @@ function messageNode(m){
   const senderInitial=(displaySenderName||sender.displayName||sender.username||'♡').slice(0,1);
   const avatar=document.createElement('div');avatar.className='avatar message-avatar';avatar.style.setProperty('--user-color',senderColor);avatar.style.backgroundImage=avatarGradient(sender);
   avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+((isSnowBall||sender.decoration)?`<span class="chat-avatar-decoration"><img src="${decorationUrl(isSnowBall?"14":sender.decoration)}" alt=""></span>`:"");
-  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة")}</span></button>`:'';
+  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة",false)}</span></button>`:'';
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
@@ -1851,9 +1857,9 @@ const SNOWBALL_COMMANDS=[
  ['/fact','Fun','معلومة غريبة','Share a fun fact'], ['/quote','Fun','اقتباس لطيف','Share a quote'],
  ['/compliment','Fun','مجاملة','Send a compliment to a member','member'], ['/roast','Fun','هزار خفيف','Playfully tease a member','member'],
  ['/ship','Fun','اختيار ثنائي مضحك','Pair two members for fun','two'], ['/love','Fun','رسالة لطيفة','Send a sweet message','member'],
- ['/hug','Fun','حضن افتراضي','Send a virtual hug','member'], ['/rate','Fun','تقييم عشوائي','Give a random rating','member'],
+ ['/hug','Fun','حضن افتراضي','Send a virtual hug','member'], ['/سنو حضن','Fun','حضن عشوائي بصورة GIF','Random GIF hug','member'], ['/سنو كف','Fun','كف عشوائي بصورة GIF','Random GIF slap','member'], ['/rate','Fun','تقييم عشوائي','Give a random rating','member'],
  ['/slap','Fun','ضربة مخدة كرتونية','A harmless pillow bonk','member'],
- ['/coin','Games','رمي عملة','Flip a coin'], ['/roll','Games','رمي نرد','Roll a dice'], ['/guess','Games','تخمين رقم','Guess a number'],
+ ['/كت','Games','لعبة الكت والأسئلة','Start the chat question game'], ['/coin','Games','رمي عملة','Flip a coin'], ['/roll','Games','رمي نرد','Roll a dice'], ['/guess','Games','تخمين رقم','Guess a number'],
  ['/riddle','Games','لغز','Start a riddle'], ['/quiz','Games','سؤال معلومات','Start a quick quiz'],
  ['/wouldyourather','Games','اختاري بين حاجتين','Choose between two options'], ['/pick','Games','اختيار عضو عشوائيًا','Pick a random member'],
  ['/xo','Games','تحدي XO','Start XO with a member','member'], ['/truth','Games','سؤال صراحة','Ask a truth question'],
@@ -1907,7 +1913,17 @@ function renderSnowballCommands(){
    commandMenu.querySelectorAll('[data-delete-count]').forEach(btn=>{btn.addEventListener('mousedown',e=>e.preventDefault());btn.onclick=()=>{commandInput.value='/delete '+btn.dataset.deleteCount;commandInput.focus();commandInput.setSelectionRange(commandInput.value.length,commandInput.value.length);commandMenu.classList.add('hidden');};});
    return;
  }
- const parameter=before.match(/^\/(nick|unnick|compliment|roast|love|hug|rate|slap|tod|xo|pick|ship)\s+@?([\w\u0600-\u06FF.-]*)$/i);
+ const snowAction=before.match(/^\/سنو\s+(حضن|كف)\s+@?([\w\u0600-\u06FF.-]*)$/u);
+ if(snowAction){
+   const action=snowAction[1],query=snowAction[2]||'',people=commandMemberOptions(query);
+   if(!people.length){commandMenu.classList.add('hidden');return;}
+   commandMenu.dataset.menuMode='members';
+   commandMenu.innerHTML=`<div class=\"snowball-picker-heading\">اختيار عضو</div>`+people.map(person=>{const label=person.displayName||person.username||'عضو',username=person.username||person.displayName||'member',photo=person.photoURL||'';return `<button type=\"button\" class=\"snowball-command-option snowball-member-option\" data-member-username=\"${$safe(username)}\"><span class=\"snowball-command-icon snowball-member-avatar\">${photo?`<img src=\"${$safe(photo)}\" alt=\"\" loading=\"lazy\">`:$safe(label.slice(0,1))}</span><span><b>${$safe(label)}</b><small>@${$safe(username)}</small></span></button>`;}).join('');
+   commandMenu.classList.remove('hidden');requestAnimationFrame(positionSnowballCommandMenu);
+   commandMenu.querySelectorAll('[data-member-username]').forEach(btn=>{btn.addEventListener('mousedown',e=>e.preventDefault());btn.onclick=()=>{const at=before.lastIndexOf('@'),start=at>=0?at:before.length,token='@'+btn.dataset.memberUsername+' ';commandInput.value=value.slice(0,start)+token+value.slice(caret);const next=start+token.length;commandInput.focus();commandInput.setSelectionRange(next,next);commandMenu.classList.add('hidden');};});
+   return;
+ }
+ const parameter=before.match(/^\/(nick|unnick|compliment|roast|love|hug|سنو|rate|slap|tod|xo|pick|ship)\s+@?([\w\u0600-\u06FF.-]*)$/i);
  if(parameter){
    const cmd='/'+parameter[1].toLowerCase(),query=parameter[2]||'',people=commandMemberOptions(query);
    if(!people.length){commandMenu.classList.add('hidden');return;}
@@ -1965,9 +1981,9 @@ $("messageForm").addEventListener("submit",async e=>{
   if((!text&&!files.length&&!selectedChatMediaFile)||!activeChat)return;
   const tid=activeThreadId(),file=files[0]||selectedChatMediaFile;
   try{
-    if(!editingId && isGroup() && text.startsWith('/') && !files.length && !selectedChatMediaFile){
+    if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.سنو\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
       const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
-      await sendSnowballCommand(text,tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
+      await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.سنو\s+/u,'/سنو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
     }
     if(editingId){
       if(!text)return toast("اكتب نص الرسالة الأول");
@@ -1979,14 +1995,18 @@ $("messageForm").addEventListener("submit",async e=>{
       const mentionMode=isGroup()?( /(^|\s)@everyone\b/i.test(text)?"everyone":/(^|\s)@here\b/i.test(text)?"here":""):"";const payload={...(text?{text}:{}),...(mediaUrl?{mediaUrl,mediaType}:{}),...(mediaItems.length?{mediaItems,mediaType:"images"}:{}),...(mentionMode?{mentionMode}:{}),...(isGroup()?{mentionTargets:(GROUP.participants||[]).filter(id=>{const p=userProfiles.get(id);if(mentionMode==="everyone")return true;if(mentionMode==="here")return !!p&&presenceInfo(p).online;return !!p&&text.toLowerCase().includes("@"+String(p.displayName||p.username||"").toLowerCase());})}:{}),senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp()};
       if(selectedMessageDecoration)payload.decoration=selectedMessageDecoration;
       if(replyTarget)payload.replyTo=buildReplyReference(replyTarget);
-      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&&activeGroupMeta.snowballGame.type!=="xo")sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('SnowBall game answer check failed:',error));if(!text.startsWith('/')||/^\/delete(?:\s|$)/i.test(text.trim()))sendSnowballChat(text,sent.id,tid).catch(error=>console.warn('SnowBall chat failed:',error));}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
+      const repliedToSnowBall=!!(replyTarget&&(replyTarget.senderId==="snowball-bot"||replyTarget.bot===true));
+      const casualSnowBallTrigger=/(?:صباح|صباحو|صباح الخير|صباح الفل|صباح العسل|صباح الزفت|مساء الخير|السلام عليكم|سلام عليكم|وعليكم السلام|منور|منورة|قمر|حلوة|غبية|هبلة|رخمة|يا غبية|يا هبلة|يا رخمة|كلب|حمار|غبي|شتيمة|😂|🤣)/iu.test(text);
+      const snowballAddressed=/(?:^|[\s@])(?:snow\s*ball|سنو\s*بول|سنو)(?:🎀)?(?=$|[\s،,:.!؟!?])/iu.test(text);
+      const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||snowballAddressed;
+      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&& !["xo","ket"].includes(activeGroupMeta.snowballGame.type))sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('SnowBall game answer check failed:',error));if(shouldAskSnowBall&&!text.startsWith('/'))sendSnowballChat(text,sent.id,tid).catch(error=>console.warn('SnowBall chat failed:',error));}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
     }
     input.value="";input.style.height="auto";selectedMessageDecoration="";updateDecorationButton();replyTarget=null;$("replyPreview").classList.add("hidden");clearSelectedChatMedia();
     updateDoc(doc(db,"threads",tid),{updatedAt:serverTimestamp()}).catch(error=>console.warn("Thread timestamp sync pending:",error));
   }catch(err){console.error(err);toast(err.message||"تعذر حفظ الرسالة. راجع قواعد Firestore");}
   finally{const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=false;sendButton.textContent="➤";}
 });
-function buildReplyReference(m){const isEnvelope=m.decoration==="envelope";return {id:m.id,text:isEnvelope&&!m.envelopeOpened?"":(m.text||""),sticker:m.sticker||"",imageUrl:m.imageUrl||(m.mediaType==="image"?m.mediaUrl||"":""),mediaType:m.mediaType||(m.imageUrl?"image":""),decoration:m.decoration||"",envelopeOpened:!!m.envelopeOpened,senderName:m.senderName||"صديق"};}
+function buildReplyReference(m){const isEnvelope=m.decoration==="envelope";return {id:m.id,text:isEnvelope&&!m.envelopeOpened?"":(m.text||""),sticker:m.sticker||"",imageUrl:m.imageUrl||(m.mediaType==="image"?m.mediaUrl||"":""),mediaType:m.mediaType||(m.imageUrl?"image":""),decoration:m.decoration||"",envelopeOpened:!!m.envelopeOpened,senderName:m.senderName||"صديق",mentionTargets:Array.isArray(m.mentionTargets)?m.mentionTargets:[],mentionMode:m.mentionMode||""};}
 $("chatSearchToggle")?.addEventListener("click",()=>{
   const panel=$("chatSearchPanel");const opening=panel.classList.contains("hidden");
   panel.classList.toggle("hidden",!opening);closeChatToolsMenu();

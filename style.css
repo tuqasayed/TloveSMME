@@ -6602,3 +6602,20 @@ html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
 /* SnowBall member picker avatars */
 .snowball-member-avatar{overflow:hidden;border-radius:50%;background:var(--surface-2,rgba(236,101,200,.14));font-weight:700;color:var(--theme-color,#d85ab5)}
 .snowball-member-avatar img{width:100%;height:100%;display:block;object-fit:cover;border-radius:inherit}
+
+/* Mention picker: stable viewport placement, four visible suggestions, hidden scrollbar. */
+#chatMentionMenu.mention-menu{z-index:240;max-height:292px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
+#chatMentionMenu.mention-menu::-webkit-scrollbar{display:none;width:0;height:0}
+#chatMentionMenu .mention-option{min-height:62px;display:flex;align-items:center;gap:10px}
+#chatMentionMenu .mention-option-avatar{flex:0 0 42px;width:42px;height:42px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background-size:cover;background-position:center}
+#chatMentionMenu .mention-option-avatar img{width:100%;height:100%;object-fit:cover}
+#chatMentionMenu .mention-option-names{min-width:0;flex:1}
+#chatMentionMenu .mention-option-color{display:none}
+
+
+/* Mention list: compact four-row popup above the composer, AMOLED-aware. */
+#chatMentionMenu.mention-menu{position:absolute!important;bottom:calc(100% + 8px)!important;inset-inline:0!important;top:auto!important;z-index:500!important;max-height:264px!important;height:auto!important;overflow-y:auto!important;overflow-x:hidden!important;display:grid!important;grid-auto-rows:minmax(56px,62px)!important;gap:5px!important;padding:7px!important;box-sizing:border-box!important;border-radius:16px!important;scrollbar-width:none!important;-ms-overflow-style:none!important;overscroll-behavior:contain!important;background:var(--panel,#201e2b)!important;color:var(--ink,#fff)!important;border:1px solid var(--line,#ffffff25)!important;box-shadow:0 12px 32px #0008!important;backdrop-filter:blur(14px)!important;}
+#chatMentionMenu.mention-menu::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+#chatMentionMenu .mention-option{min-height:56px!important;height:62px!important;max-height:62px!important;box-sizing:border-box!important;overflow:hidden!important;border-radius:12px!important;background:var(--field,transparent)!important;color:var(--ink,#fff)!important}
+body.amoled-mode #chatMentionMenu.mention-menu{background:#000!important;border-color:#28232f!important;box-shadow:0 12px 32px #000!important;color:#fff!important}
+body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;border-color:#171717!important;color:#fff!important}

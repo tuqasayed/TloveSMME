@@ -227,22 +227,16 @@ function nameMarkup(value,p){
  const parts=raw.split(/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu);
  return parts.map(part=>/^\p{Extended_Pictographic}/u.test(part)?`<span class="name-emoji">${$safe(part)}</span>`:`<span class="gradient-name-text" style="${nameStyle(p)}">${$safe(part)}</span>`).join("");
 }
-function renderMessageTextMarkup(value,interactive=true){
+function renderMessageTextMarkup(value){
  let escaped=$safe(value);
  escaped=escaped.replace(/\:ce-([\w-]+)\:/g,(token,id)=>{const item=sharedCustomEmojis.find(e=>e.id===id);return item?`<img class="inline-custom-emoji" src="${$safe(item.url)}" alt="إيموجي" title="${$safe(item.label||'إيموجي')}" loading="lazy">`:token;});
- return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>interactive?`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`:`${space}<span class="message-link">${url}</span>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
+ return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
    const key=tag.slice(1).toLowerCase();
-   if(["snowball","snowball🎀"].includes(key)){
-     return interactive
-       ?`${space}<button type="button" class="mention-tag snowball-mention-tag" data-snowball-profile="1" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></button>`
-       :`${space}<span class="mention-tag snowball-mention-tag" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></span>`;
-   }
+   if(["snowball","snowball🎀"].includes(key))return `${space}<button type="button" class="mention-tag snowball-mention-tag" data-snowball-profile="1" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></button>`;
    const person=[...userProfiles.values()].find(p=>[p.username,p.displayName,activeGroupMeta.nicknames?.[p.id]].some(name=>String(name||"").toLowerCase()===key));
    if(!person)return `${space}<span class="mention-tag" dir="auto">${tag}</span>`;
    const c1=person.color1||person.color||colorOf(person),c2=person.color2||c1;
-   return interactive
-     ?`${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`
-     :`${space}<span class="mention-tag mention-profile-link" dir="auto" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></span>`;
+   return `${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`;
  });
 }
 function nameStyle(p){
@@ -1689,7 +1683,7 @@ function messageNode(m){
   const senderInitial=(displaySenderName||sender.displayName||sender.username||'♡').slice(0,1);
   const avatar=document.createElement('div');avatar.className='avatar message-avatar';avatar.style.setProperty('--user-color',senderColor);avatar.style.backgroundImage=avatarGradient(sender);
   avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+((isSnowBall||sender.decoration)?`<span class="chat-avatar-decoration"><img src="${decorationUrl(isSnowBall?"14":sender.decoration)}" alt=""></span>`:"");
-  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة",false)}</span></button>`:'';
+  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة")}</span></button>`:'';
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
@@ -1981,9 +1975,9 @@ $("messageForm").addEventListener("submit",async e=>{
   if((!text&&!files.length&&!selectedChatMediaFile)||!activeChat)return;
   const tid=activeThreadId(),file=files[0]||selectedChatMediaFile;
   try{
-    if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.سنو\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
+    if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.?سنو\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
       const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
-      await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.سنو\s+/u,'/سنو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
+      await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.?سنو\s+/u,'/سنو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
     }
     if(editingId){
       if(!text)return toast("اكتب نص الرسالة الأول");

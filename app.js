@@ -780,7 +780,25 @@ function watchSnowballDiagnostics(){
   const host=$("devSnowballRemoteLog");if(!host)return;
   host.textContent="جاري تحميل تشخيص SnowBall...";
   stopSnowballDiagnostics=onSnapshot(query(collection(developerDb,"snowballDiagnostics"),orderBy("createdAt","desc"),limit(40)),snap=>{
-    const rows=snap.docs.map(d=>{const x=d.data()||{};return `${x.createdAt?.toDate?.().toLocaleString?.("ar-EG")||x.createdAt||"وقت غير محدد"} · ${x.stage||"SnowBall"} · ${x.message||"خطأ غير محدد"}${x.threadId?` · الجروب: ${x.threadId}`:""}`;});
+    const reasonLabels={
+      "not-addressed":"الرسالة لم تحقق شروط مناداة SnowBall أو الرد عليها",
+      "cooldown":"فترة انتظار بين ردود SnowBall لم تنتهِ بعد",
+      "game-active":"هناك لعبة نشطة في المحادثة",
+      "missing-message":"معرّف الرسالة غير موجود في الطلب",
+      "message-not-found":"لم يتم العثور على الرسالة في Firebase",
+      "not-your-message":"الرسالة ليست مرسلة من العضوة صاحبة الطلب",
+      "game-active":"هناك لعبة نشطة في المحادثة"
+    };
+    const rows=snap.docs.map(d=>{
+      const x=d.data()||{};
+      const time=x.createdAt?.toDate?.().toLocaleString?.("ar-EG")||x.createdAt||"وقت غير محدد";
+      const status=x.status||"unknown";
+      const detail=x.message||(x.reason?(reasonLabels[x.reason]||`سبب التجاهل: ${x.reason}`):status==="ignored"?"تم تجاهل الطلب دون تسجيل سبب":"لا توجد رسالة خطأ مسجلة");
+      const action=x.action?` · الإجراء: ${x.action}`:"";
+      const result=x.replyGenerated?" · تم توليد الرد":"";
+      const saved=x.messageSaved?" · تم حفظ الرسالة":"";
+      return `${time} · ${x.stage||"SnowBall"} · ${status} · ${detail}${action}${result}${saved}${x.threadId?` · الجروب: ${x.threadId}`:""}`;
+    });
     host.textContent=rows.join("\n")||"لا توجد أخطاء من SnowBall مسجلة.";
   },error=>{host.textContent="تعذر تحميل سجل SnowBall: "+(error.code||error.message||error);recordDevError("SnowBall diagnostics listener",error);});
 }

@@ -6614,8 +6614,33 @@ html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
 
 
 /* Mention list: compact four-row popup above the composer, AMOLED-aware. */
-#chatMentionMenu.mention-menu{position:absolute!important;bottom:calc(100% + 8px)!important;inset-inline:0!important;top:auto!important;z-index:500!important;max-height:264px!important;height:auto!important;overflow-y:auto!important;overflow-x:hidden!important;display:grid!important;grid-auto-rows:minmax(56px,62px)!important;gap:5px!important;padding:7px!important;box-sizing:border-box!important;border-radius:16px!important;scrollbar-width:none!important;-ms-overflow-style:none!important;overscroll-behavior:contain!important;background:var(--panel,#201e2b)!important;color:var(--ink,#fff)!important;border:1px solid var(--line,#ffffff25)!important;box-shadow:0 12px 32px #0008!important;backdrop-filter:blur(14px)!important;}
+#chatMentionMenu.mention-menu{z-index:2147483000!important;max-height:270px!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:none!important;-ms-overflow-style:none!important;overscroll-behavior:contain!important;backdrop-filter:blur(14px)!important;}
 #chatMentionMenu.mention-menu::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 #chatMentionMenu .mention-option{min-height:56px!important;height:62px!important;max-height:62px!important;box-sizing:border-box!important;overflow:hidden!important;border-radius:12px!important;background:var(--field,transparent)!important;color:var(--ink,#fff)!important}
 body.amoled-mode #chatMentionMenu.mention-menu{background:#000!important;border-color:#28232f!important;box-shadow:0 12px 32px #000!important;color:#fff!important}
 body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;border-color:#171717!important;color:#fff!important}
+
+/* Final mention popup placement: viewport-fixed, aligned to the composer, never under the sidebar. */
+#chatMentionMenu.mention-menu {
+  position:fixed!important;
+  inset-inline:auto!important;
+  right:auto!important;
+  bottom:auto!important;
+  z-index:2147483000!important;
+  box-sizing:border-box!important;
+  max-width:calc(100vw - 20px)!important;
+  max-height:270px!important;
+  height:auto!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  display:grid!important;
+  grid-auto-rows:62px!important;
+  gap:5px!important;
+  padding:7px!important;
+  scrollbar-width:none!important;
+  -ms-overflow-style:none!important;
+  border-radius:16px!important;
+}
+#chatMentionMenu.mention-menu::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+body.amoled-mode #chatMentionMenu.mention-menu{background:#000!important;color:#fff!important;border:1px solid #292929!important;box-shadow:0 12px 30px #000!important}
+body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;color:#fff!important;border:1px solid #202020!important}

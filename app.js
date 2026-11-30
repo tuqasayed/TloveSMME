@@ -249,13 +249,13 @@ function decorationId(value){
   return match?String(Number(match[1])):"";
 }
 function decorationUrl(value){
-  // Static first-frame PNG avoids continuous GIF decoding in ordinary UI.
+  // Use the original animated decoration GIFs (1.gif through 14.gif).
   const id=decorationId(value);
-  return id?`./decorations/${id}.png`:"";
+  return id?`./decorations/${id}.gif`:"";
 }
 function decorationGifUrl(value){
   const id=decorationId(value);
-  return id?`./decorations/${id}.png`:"";
+  return id?`./decorations/${id}.gif`:"";
 }
 function applyMyTheme(){if(currentProfile)document.documentElement.style.setProperty("--theme-color",colorOf(currentProfile))}
 
@@ -741,19 +741,27 @@ $("notificationsModal")?.addEventListener("click",e=>{if(e.target===$("notificat
 // Developer console: intentionally aggregate-only; it never queries user profiles,
 // conversations, message contents, or notification tokens.
 let stopMaintenanceWatch=null,maintenanceGuardStop=null,maintenanceNoticeDismissed=false,stopSnowballDiagnostics=null;
+function watchSnowballDeveloperInbox(){
+  const host=$("devSnowballInbox");if(!host||host.dataset.bound)return;host.dataset.bound="1";
+  onSnapshot(query(collection(developerDb,"snowballDeveloperMessages"),orderBy("createdAt","desc"),limit(100)),snap=>{
+    const rows=snap.docs.map(d=>{const m=d.data();const when=m.createdAt?.toDate?.()?.toLocaleString("ar-EG")||(m.createdAt?new Date(m.createdAt).toLocaleString("ar-EG"):"وقت غير متاح");return `<article class="dev-answer-row"><div><b>${$safe(m.senderName||"عضوة")}</b><small>${$safe(m.groupName||"جروب")} · ${$safe(when)}</small><p>${$safe(m.text||"")}</p></div></article>`;});
+    host.innerHTML=rows.join("")||"<small>لا توجد رسائل جديدة من SnowBall.</small>";
+  },error=>{host.textContent="تعذر تحميل رسائل SnowBall: "+(error.code||error.message||"");recordDevError("SnowBall developer inbox",error);});
+}
 function ensureDeveloperView(){
   let view=$("developerView");if(view)return view;
   view=document.createElement("section");view.id="developerView";view.className="developer-view hidden";
   view.innerHTML=`<div class="dev-card"><header class="dev-header"><div class="dev-mark">●</div><div><p class="dev-kicker">BUBBLE CHAT · CONTROL CENTER</p><h1>لوحة المطوّر</h1><p class="dev-sub">إدارة التشغيل والصيانة ومتابعة حالة التطبيق</p></div><span class="dev-build-tag">DEV CONSOLE</span></header><div class="dev-grid">
   <section class="dev-panel"><h2>وضع الصيانة</h2><label>مدة الفاصل بالدقائق<input id="devMaintenanceMinutes" type="number" min="1" max="10080" value="30"></label><div class="dev-presets"><button type="button" class="secondary" data-dev-minutes="15">15 دقيقة</button><button type="button" class="secondary" data-dev-minutes="60">ساعة</button><button type="button" class="secondary" data-dev-minutes="180">3 ساعات</button><button type="button" class="secondary" data-dev-minutes="1440">يوم</button><button type="button" class="secondary" id="devOpenEnded">وقت مفتوح</button></div><label>رسالة للمستخدمين<input id="devMaintenanceMessage" maxlength="140" value="نعمل على تحسين Bubble Chat لتجربة أفضل ♡"></label><div class="dev-actions"><button id="devStartMaintenance" type="button">تفعيل فاصل الصيانة</button><button id="devStopMaintenance" type="button" class="secondary">إنهاء الصيانة</button></div><p id="devMaintenanceState" class="dev-state">جاري قراءة حالة التشغيل...</p></section>
   <section class="dev-panel"><h2>صحة التطبيق</h2><div class="dev-stats dev-stats-four"><div><b id="devRuntimeStatus">يعمل</b><small>حالة الواجهة</small></div><div><b id="devErrorCount">0</b><small>أخطاء مسجلة</small></div><div><b id="devOnlineState">متصل</b><small>الاتصال</small></div><div><b id="devFirebaseState">غير مفحوص</b><small>Firebase</small></div></div><div class="dev-actions dev-tools"><button id="devCheckFirebase" type="button">فحص اتصال Firebase</button><button id="devCopyReport" type="button" class="secondary">نسخ تقرير تقني</button><button id="devDownloadErrors" type="button" class="secondary">تنزيل سجل الأخطاء</button><button id="devReloadApp" type="button" class="secondary">إعادة تحميل التطبيق</button></div><p id="devHealthState" class="dev-state" aria-live="polite">لم يتم إجراء فحص بعد.</p></section>
-  <section class="dev-panel dev-panel-wide"><h2>سجل الأخطاء والتشخيص</h2><p class="dev-state">سجل SnowBall هنا للمطوّر فقط، ولا يظهر للأعضاء.</p><pre id="devErrorLog" class="dev-log">لا توجد أخطاء مسجلة.</pre><pre id="devSnowballRemoteLog" class="dev-log">جاري تحميل تشخيص SnowBall...</pre><div class="dev-actions"><button id="devClearErrors" type="button" class="secondary">مسح السجل المحلي</button></div></section>
+  <section class="dev-panel dev-panel-wide"><h2>سجل الأخطاء والتشخيص</h2><p class="dev-state">سجل SnowBall هنا للمطوّر فقط، ولا يظهر للأعضاء.</p><pre id="devErrorLog" class="dev-log">لا توجد أخطاء مسجلة.</pre><pre id="devSnowballRemoteLog" class="dev-log">جاري تحميل تشخيص SnowBall...</pre><h3>رسائل SnowBall للمطوّر</h3><div id="devSnowballInbox" class="dev-question-answers">جاري تحميل الرسائل...</div><div class="dev-actions"><button id="devClearErrors" type="button" class="secondary">مسح السجل المحلي</button></div></section>
   <section class="dev-panel"><h2>معلومات البيئة</h2><div class="dev-info-grid"><span>المتصفح</span><b id="devBrowserInfo">—</b><span>الشاشة</span><b id="devScreenInfo">—</b><span>اللغة</span><b id="devLanguageInfo">—</b><span>الذاكرة التقريبية</span><b id="devMemoryInfo">غير متاحة</b></div></section>
   <section class="dev-panel dev-panel-wide"><h2>سؤال اليوم ✨</h2><label>السؤال<textarea id="devDailyQuestion" maxlength="500" rows="3" placeholder="اكتب سؤال اليوم..."></textarea></label><label>الكلمات المفتاحية (كل كلمة في سطر)<textarea id="devDailyKeyword" maxlength="500" rows="3" placeholder="اكتب كل كلمة مفتاحية في سطر"></textarea></label><button id="devPublishQuestion" type="button">نشر السؤال</button><p id="devQuestionState" class="dev-state"></p><div id="devQuestionAnswers" class="dev-question-answers"></div><div id="devQuestionManagement" class="dev-question-answers"></div></section>
   <section class="dev-panel dev-panel-wide"><h2>رسالة إلى البريد ♡</h2><label>عنوان الرسالة<input id="devBroadcastTitle" maxlength="90" placeholder="عنوان الرسالة"></label><label>نص الرسالة<textarea id="devBroadcastBody" maxlength="2000" rows="4" placeholder="اكتب رسالة للأعضاء..."></textarea></label><label>نوع البريد<input id="devBroadcastCategory" maxlength="40" value="عام" placeholder="مثال: عام، تحديثات، تنبيه"></label><label>اختيارات الأعضاء (اختياري، كل اختيار في سطر)<textarea id="devBroadcastChoices" maxlength="1000" rows="4" placeholder="اتركها فارغة لبريد عادي بلا تصويت"></textarea></label><label>صورة أو فيديو (اختياري)<input id="devBroadcastMedia" type="file" accept="image/*,video/*"></label><div id="devBroadcastMediaPreview" class="dev-broadcast-media-preview"></div><button id="devSendBroadcast" type="button">إرسال الرسالة للأعضاء</button><p id="devBroadcastState" class="dev-state"></p><div id="devBroadcastManagement" class="dev-question-answers"></div></section>
   </div><div class="dev-quickbar"><button id="devScrollTop" type="button" class="dev-top-button">↑ العودة للأعلى</button><button id="devClearLocalErrors" type="button" class="secondary">تنظيف سجل الأخطاء</button></div><button id="devLogout" class="dev-logout" type="button">تسجيل الخروج</button></div>`;
   document.querySelector(".app-shell")?.prepend(view);
   setupDeveloperCommunity();
+  watchSnowballDeveloperInbox();
   const errors=[];window.__bubbleDevErrors=errors;
   window.addEventListener("error",e=>{recordDevError("Runtime",e.message||"Runtime error");});
   window.addEventListener("unhandledrejection",e=>{recordDevError("Unhandled rejection",e.reason?.message||e.reason||"Unhandled rejection");});
@@ -1848,10 +1856,12 @@ function mentionCandidates(kind){
 }
 function attachMentionPicker(input,menu,getKind){
   if(!input||!menu||input.dataset.mentionReady)return;input.dataset.mentionReady="1";
+  // Keep the popup outside transformed chat/sidebar containers so fixed viewport coordinates stay correct.
+  if(menu.parentElement!==document.body)document.body.appendChild(menu);
   let active=[];
   const close=()=>{menu.classList.add("hidden");menu.innerHTML="";active=[];};
   input.addEventListener("input",()=>{
-    const caret=input.selectionStart??input.value.length, before=input.value.slice(0,caret);if(/^\/(?:nick|unnick|compliment|roast|love|hug|rate|slap|tod|xo|pick|ship)\s+@?[\w\u0600-\u06FF.-]*$/i.test(before)){close();return;}const match=before.match(/(?:^|\s)@([\w\u0600-\u06FF.]*)$/);
+    const caret=input.selectionStart??input.value.length, before=input.value.slice(0,caret);if(/^\/(?:nick|unnick|compliment|roast|love|hug|rate|slap|tod|xo|pick|ship)\s+@?[\w\u0600-\u06FF.-]*$/i.test(before)){close();return;}const match=before.match(/(?:^|[\s([{،,:؛])@([\w\u0600-\u06FF.]*)$/);
     if(!match){close();return;}
     const queryText=match[1].toLowerCase();
     active=mentionCandidates(getKind()).filter(p=>[p.username,p.displayName,activeGroupMeta?.nicknames?.[p.id]].some(n=>String(n||"").toLowerCase().includes(queryText))).slice(0,4);
@@ -1868,21 +1878,23 @@ function attachMentionPicker(input,menu,getKind){
     menu.scrollTop=0;
     requestAnimationFrame(()=>{
       const form=document.getElementById("messageForm");
-      const conversation=document.querySelector(".chat-view > .conversation")||document.querySelector(".conversation");
-      if(!form||!conversation)return;
-      const area=conversation.getBoundingClientRect(),formRect=form.getBoundingClientRect();
+      if(!form)return;
+      const formRect=form.getBoundingClientRect();
+      const viewportW=document.documentElement.clientWidth||window.innerWidth;
+      const viewportH=window.visualViewport?.height||window.innerHeight;
       const gap=8,pad=10;
-      const availableWidth=Math.max(150,area.width-pad*2);
-      const width=Math.min(420,availableWidth);
-      const left=Math.max(area.left+pad,Math.min(area.right-pad-width,formRect.left+(formRect.width-width)/2));
-      const maxHeight=Math.max(100,Math.min(292,formRect.top-area.top-gap));
+      // Anchor to the actual composer in the conversation column (not the page/sidebar).
+      const width=Math.max(180,Math.min(460,formRect.width-pad*2,viewportW-pad*2));
+      const left=Math.max(pad,Math.min(viewportW-pad-width,formRect.right-width-pad));
+      const maxHeight=Math.max(112,Math.min(270,formRect.top-gap-pad));
       menu.style.position="fixed";
       menu.style.left=`${left}px`;
       menu.style.right="auto";
       menu.style.width=`${width}px`;
+      menu.style.maxWidth=`calc(100vw - ${pad*2}px)`;
       menu.style.maxHeight=`${maxHeight}px`;
       menu.style.bottom="auto";
-      menu.style.top=`${Math.max(area.top+pad,formRect.top-Math.min(maxHeight,292)-gap)}px`;
+      menu.style.top=`${Math.max(pad,Math.min(viewportH-maxHeight-pad,formRect.top-maxHeight-gap))}px`;
       menu.style.overflowY="auto";
     });
   });

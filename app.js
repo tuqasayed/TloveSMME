@@ -2018,7 +2018,7 @@ $("messageForm").addEventListener("submit",async e=>{
       if(selectedMessageDecoration)payload.decoration=selectedMessageDecoration;
       if(replyTarget)payload.replyTo=buildReplyReference(replyTarget);
       const repliedToSnowBall=!!(replyTarget&&(replyTarget.senderId==="snowball-bot"||replyTarget.bot===true));
-      const casualSnowBallTrigger=/(?:صباح|صباحو|صباح الخير|صباح الفل|صباح العسل|صباح الزفت|مساء الخير|السلام عليكم|سلام عليكم|وعليكم السلام|منور|منورة|قمر|حلوة|غبية|هبلة|رخمة|يا غبية|يا هبلة|يا رخمة|كلب|حمار|غبي|شتيمة|😂|🤣)/iu.test(text);
+      const casualSnowBallTrigger=/(?:صباح(?:و|\s+الخير|\s+الفل|\s+العسل)?|مساء\s+الخير|السلام\s+عليكم|سلام\s+عليكم|وعليكم\s+السلام)/iu.test(text);
       const snowballAddressed=/(?:^|[\s@])(?:snow\s*ball|سنو\s*بول|سنو)(?:🎀)?(?=$|[\s،,:.!؟!?])/iu.test(text);
       const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||snowballAddressed;
       playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&& !["xo","ket"].includes(activeGroupMeta.snowballGame.type))sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('SnowBall game answer check failed:',error));if(shouldAskSnowBall&&!text.startsWith('/'))sendSnowballChat(text,sent.id,tid).catch(error=>{console.warn('SnowBall chat failed (developer diagnostics only):',error);});}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});

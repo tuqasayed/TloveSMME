@@ -224,7 +224,7 @@ function avatarGradient(p){return "linear-gradient(135deg,#5865f2,#eb459e)"}
 function nameMarkup(value,p){
  const raw=String(value||"");
  if(raw.replace(/🎀/g,"").trim().toLowerCase()==="snowball")return `<span class="snowball-name-text" style="color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important">SnowBall</span><span class="name-emoji">🎀</span>`;
- const parts=raw.split(/(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/gu);
+ const parts=raw.split(/((?:\p{Extended_Pictographic}(?:\uFE0F|\u{1F3FB}-\u{1F3FF}|\u200D\p{Extended_Pictographic}|\u{E0020}-\u{E007F})*|\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3))/gu);
  return parts.map(part=>/^\p{Extended_Pictographic}/u.test(part)?`<span class="name-emoji">${$safe(part)}</span>`:`<span class="gradient-name-text" style="${nameStyle(p)}">${$safe(part)}</span>`).join("");
 }
 function renderMessageTextMarkup(value){

@@ -5660,8 +5660,8 @@ body.amoled-mode .message-envelope b{color:#ffe7f1!important;}
 .group-admin-media-controls{display:flex;gap:10px;flex-wrap:wrap}
 .group-admin-media-controls label{padding:9px 13px;border-radius:12px;background:color-mix(in srgb,var(--theme-color,#a78be8) 18%,#17131c);border:1px solid color-mix(in srgb,var(--theme-color,#a78be8) 40%,transparent);font-weight:800;cursor:pointer}
 .group-admin-tools.hidden,.group-admin-media-controls .hidden{display:none!important}
-.group-member-identity strong .name-emoji,.contact-details strong .name-emoji,.sender-name .name-emoji,.gradient-name-text .name-emoji{background:none!important;color:initial!important;-webkit-text-fill-color:initial!important}
-.name-emoji{background:none!important;color:initial!important;-webkit-text-fill-color:initial!important}
+.group-member-identity strong .name-emoji,.contact-details strong .name-emoji,.sender-name .name-emoji,.gradient-name-text .name-emoji{display:inline!important;background:none!important;background-image:none!important;background-clip:border-box!important;-webkit-background-clip:border-box!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;filter:none!important;opacity:1!important}
+.name-emoji{display:inline!important;background:none!important;background-image:none!important;background-clip:border-box!important;-webkit-background-clip:border-box!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;filter:none!important;opacity:1!important}
 .gradient-name-text{display:inline;background-image:var(--name-gradient,inherit);background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
 .contact-details strong .gradient-name-text{background-image:inherit}
 .mention-tag{display:inline-block;padding:0 .16em;border-radius:.3em;background:linear-gradient(110deg,color-mix(in srgb,var(--mention-color,#a78be8) 18%,transparent),color-mix(in srgb,var(--mention-color-2,#ec65c8) 18%,transparent));background-clip:padding-box;color:var(--mention-color,#b99af2);font-weight:850}
@@ -6644,3 +6644,15 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;b
 #chatMentionMenu.mention-menu::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 body.amoled-mode #chatMentionMenu.mention-menu{background:#000!important;color:#fff!important;border:1px solid #292929!important;box-shadow:0 12px 30px #000!important}
 body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;color:#fff!important;border:1px solid #202020!important}
+
+/* Fix group header avatar placement and prevent it overlapping the pinned-message area. */
+.chat-header{position:relative;box-sizing:border-box;overflow:visible}
+.chat-header #chatAvatar.group-avatar.large{order:4!important;position:relative!important;display:flex!important;align-items:center!important;justify-content:center!important;flex:0 0 46px!important;width:46px!important;height:46px!important;min-width:46px!important;max-width:46px!important;margin:0!important;transform:none!important;inset:auto!important;z-index:1!important;overflow:hidden!important}
+.chat-header .chat-person{order:3!important;flex:1 1 auto!important;min-width:0!important;max-width:100%!important}
+.chat-header #pinnedToggle{order:2!important;flex:0 0 auto!important}
+@media(max-width:760px){.chat-header{gap:8px!important;padding-inline:10px!important}.chat-header #chatAvatar.group-avatar.large{width:42px!important;height:42px!important;min-width:42px!important;flex-basis:42px!important}.chat-header .chat-person{min-width:0!important}}
+/* Hidden mention picker must remain truly hidden despite its fixed-position styling. */
+#chatMentionMenu.mention-menu.hidden{display:none!important;visibility:hidden!important;pointer-events:none!important}
+#chatMentionMenu.mention-menu:not(.hidden){visibility:visible!important;pointer-events:auto!important}
+/* Name gradients apply to text only; emoji retain their native emoji colors. */
+.gradient-name-text .name-emoji,.gradient-name-text .emoji, .name-emoji{background:none!important;background-image:none!important;background-clip:border-box!important;-webkit-background-clip:border-box!important;color:initial!important;-webkit-text-fill-color:initial!important;filter:none!important;opacity:1!important}

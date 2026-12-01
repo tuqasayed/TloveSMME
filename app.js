@@ -27,6 +27,19 @@ const developerDb=initializeFirestore(developerApp,{localCache:persistentLocalCa
 let selectedAuthMode=sessionStorage.getItem("bubble-chat-auth-mode")||"user";
 const CLOUDINARY_CLOUD_NAME="svigkr4e", CLOUDINARY_UPLOAD_PRESET="chat_upload";
 const NOTIFICATION_WORKER_URL="https://bubble-chat-notifications.mainmohammedy.workers.dev";
+// Neru is deployed to a separate Cloudflare account. Set this after deploying neru-worker.js.
+const NERU_WORKER_URL="https://neru-bot-worker.tukasayed123-039.workers.dev";
+const BOT_TIME_ZONE="Africa/Cairo";
+function activeBotKind(at=new Date()){
+  const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:BOT_TIME_ZONE,hour:"2-digit",hourCycle:"h23"}).formatToParts(at).find(p=>p.type==="hour")?.value??0);
+  return hour>=0&&hour<4?"snowball":"neru";
+}
+function neruProfile(){return {id:"neru-bot",username:"neru",displayName:"Neru",photoURL:"./neru-avatar.jpg",bannerURL:"./neru-banner.gif",decoration:"14",color1:"#b7a5d8",color2:"#4a3b62",color:"#b7a5d8",bio:"كلكم حمير",statusText:"سنو بول 🫶🏻",presenceState:"online",isOnline:true};}
+function botProfileForId(id){return id==="neru-bot"?neruProfile():snowballProfile();}
+function activeBotProfile(){return activeBotKind()==="snowball"?snowballProfile():neruProfile();}
+function activeBotWorkerUrl(){return activeBotKind()==="snowball"?NOTIFICATION_WORKER_URL:NERU_WORKER_URL;}
+function activeBotName(){return activeBotKind()==="snowball"?"SnowBall 🎀":"Neru";}
+function isBotSender(id){return id==="snowball-bot"||id==="neru-bot";}
 const VAPID_PUBLIC_KEY="BNntJ7Pft1mjX9eAemavXWmOmjrZj9I-VDyV-zsqFm-otZV0WKadTAcgjUKJOrexkCzmhC2Lmy7tB2tqcQ5PXuI";
 const $=id=>document.getElementById(id);
 // Broken remote avatar/decorative URLs should fall back cleanly instead of showing a broken-image icon.
@@ -232,7 +245,12 @@ function renderMessageTextMarkup(value){
  escaped=escaped.replace(/\:ce-([\w-]+)\:/g,(token,id)=>{const item=sharedCustomEmojis.find(e=>e.id===id);return item?`<img class="inline-custom-emoji" src="${$safe(item.url)}" alt="إيموجي" title="${$safe(item.label||'إيموجي')}" loading="lazy">`:token;});
  return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
    const key=tag.slice(1).toLowerCase();
-   if(["snowball","snowball🎀"].includes(key))return `${space}<button type="button" class="mention-tag snowball-mention-tag" data-snowball-profile="1" dir="auto"><span style="color:#fff!important;-webkit-text-fill-color:#fff!important">@SnowBall</span><span class="name-emoji">🎀</span></button>`;
+   if(["snowball","snowball🎀","neru"].includes(key)){
+     const bot=key.startsWith("neru")?"neru":"snowball";
+     if(bot!==activeBotKind())return `${space}<span class="mention-tag">${tag}</span>`;
+     const label=bot==="snowball"?"@SnowBall 🎀":"@Neru";
+     return `${space}<button type="button" class="mention-tag snowball-mention-tag" data-bot-profile="${bot}" dir="auto">${label}</button>`;
+   }
    const person=[...userProfiles.values()].find(p=>[p.username,p.displayName,activeGroupMeta.nicknames?.[p.id]].some(name=>String(name||"").toLowerCase()===key));
    if(!person)return `${space}<span class="mention-tag" dir="auto">${tag}</span>`;
    const c1=person.color1||person.color||colorOf(person),c2=person.color2||c1;
@@ -1709,16 +1727,17 @@ function beginMessageGestures(row,m,el){
 
 function messageNode(m){
   const mine=m.senderId===currentUser.uid,el=document.createElement('article');
-  el.className=`message ${mine?'mine':'theirs'} ${m.senderId==="snowball-bot"||m.bot===true?'snowball-message':''}`;el.id=`message-${m.id}`;
+  el.className=`message ${mine?'mine':'theirs'} ${isBotSender(m.senderId)||m.bot===true?'snowball-message':''}`;el.id=`message-${m.id}`;
   const sender=(m.senderId===currentUser.uid?currentProfile:userProfiles.get(m.senderId))||{};
-  const isSnowBall=m.senderId==="snowball-bot"||m.bot===true;
-  const senderPhoto=isSnowBall?"./snowball-avatar.png":(m.senderPhotoURL||sender.photoURL||'');
-  const senderColor=isSnowBall?"#ffffff":(sender.id?colorOf(sender):(m.senderColor||colorOf(sender)));
+  const isBotMessage=isBotSender(m.senderId)||m.bot===true;
+  const botProfile=botProfileForId(m.senderId);
+  const senderPhoto=isBotMessage?botProfile.photoURL:(m.senderPhotoURL||sender.photoURL||'');
+  const senderColor=isBotMessage?colorOf(botProfile):(sender.id?colorOf(sender):(m.senderColor||colorOf(sender)));
   el.style.setProperty('--sender-color',senderColor);
   const displaySenderName=isGroup()?(activeGroupMeta.nicknames?.[m.senderId]||m.senderName):(m.senderName);
   const senderInitial=(displaySenderName||sender.displayName||sender.username||'♡').slice(0,1);
   const avatar=document.createElement('div');avatar.className='avatar message-avatar';avatar.style.setProperty('--user-color',senderColor);avatar.style.backgroundImage=avatarGradient(sender);
-  avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+((isSnowBall||sender.decoration)?`<span class="chat-avatar-decoration"><img src="${decorationUrl(isSnowBall?"14":sender.decoration)}" alt=""></span>`:"");
+  avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+((isBotMessage||sender.decoration)?`<span class="chat-avatar-decoration"><img src="${decorationUrl(isBotMessage?botProfile.decoration:sender.decoration)}" alt=""></span>`:"");
   const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة")}</span></button>`:'';
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
@@ -1742,9 +1761,9 @@ function messageNode(m){
   el.innerHTML=`${!mine?`<small class="sender-name">${nameMarkup(displaySenderName||'صديق',sender.id?sender:{color1:senderColor,color2:senderColor})}</small>`:''}${m.pinned?'<div class="pin-mark">📌 مثبتة</div>':''}${m.forwarded?'<div class="forwarded-label">➦ رسالة معاد توجيهها!</div>':''}${storyReply}${reply}${decorated}${snowballGameMarkup}<div class="message-meta"><time>${timeOf(m.createdAt)}</time>${m.edited?'<span>تم التعديل</span>':''}${mine?messageReceiptMarkup(m):''}</div><div class="reaction-list">${reactions}</div>`;
   const row=document.createElement('div');row.className=`message-row ${mine?'mine':'theirs'}`;row.append(avatar,el);
   row.querySelectorAll('[data-mention-uid]').forEach(button=>button.addEventListener('click',()=>{const profile=userProfiles.get(button.dataset.mentionUid);if(profile)openPublicProfile(profile);}));
-  row.querySelectorAll('[data-snowball-profile]').forEach(button=>button.addEventListener('click',()=>openPublicProfile(snowballProfile())));
+  row.querySelectorAll('[data-bot-profile]').forEach(button=>button.addEventListener('click',()=>openPublicProfile(button.dataset.botProfile==='neru'?neruProfile():snowballProfile())));
   row.querySelectorAll('[data-xo-cell]').forEach(button=>button.addEventListener('click',()=>{const board=m.botGame;if(!board||board.turn!==currentUser.uid||button.disabled)return;button.disabled=true;sendSnowballCommand(`/xo ${Number(button.dataset.xoCell)+1}`,activeThreadId()).catch(error=>{console.error(error);toast(error.message||'تعذر تنفيذ الحركة');button.disabled=false;});}));
-  if(isSnowBall||(sender.id||m.senderId)){avatar.classList.add("clickable-message-avatar");avatar.setAttribute("role","button");avatar.setAttribute("tabindex","0");const openSender=()=>openPublicProfile(isSnowBall?snowballProfile():(sender.id?sender:(userProfiles.get(m.senderId)||{id:m.senderId,displayName:m.senderName,photoURL:senderPhoto})));avatar.addEventListener("click",openSender);avatar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openSender()}})}
+  if(isBotMessage||(sender.id||m.senderId)){avatar.classList.add("clickable-message-avatar");avatar.setAttribute("role","button");avatar.setAttribute("tabindex","0");const openSender=()=>openPublicProfile(isBotMessage?botProfile:(sender.id?sender:(userProfiles.get(m.senderId)||{id:m.senderId,displayName:m.senderName,photoURL:senderPhoto})));avatar.addEventListener("click",openSender);avatar.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openSender()}})}
   row.querySelectorAll('.reaction-chip').forEach(btn=>btn.onclick=()=>reactTo(m,btn.dataset.emoji));
   row.querySelector(".message-envelope")?.addEventListener("click",e=>{
     const button=e.currentTarget,wrap=button.closest(".envelope-wrap"),hidden=wrap?.querySelector(".envelope-hidden-content");
@@ -1850,7 +1869,7 @@ async function reactTo(m,emoji){
 function mentionCandidates(kind){
   if(kind==="group")return [
     ...(GROUP.participants||[]).map(id=>userProfiles.get(id)).filter(Boolean),
-    {id:"snowball-bot",username:"snowball",displayName:"SnowBall 🎀",photoURL:"./snowball-avatar.png",isSnowBall:true}
+    {...activeBotProfile(),isSnowBall:activeBotKind()==="snowball",isNeru:activeBotKind()==="neru"}
   ];
   return [];
 }
@@ -1868,8 +1887,8 @@ function attachMentionPicker(input,menu,getKind){
     menu.innerHTML="";
     const special=getKind()==="group"?[{token:"everyone",label:"Everyone",hint:"إشعار لكل أعضاء الجروب"},{token:"here",label:"Here",hint:"إشعار للمتصلين والخاملين فقط"}].filter(x=>x.token.includes(queryText)):[];
     if(!active.length&&!special.length){close();return;}
-    active.forEach(person=>{const b=document.createElement("button");b.type="button";b.className="mention-option";b.style.setProperty("--mention-color",person.isSnowBall?"#ec65c8":colorOf(person));const photo=person.photoURL||"";const label=person.displayName||person.username||"عضو";const avatar=document.createElement("span");avatar.className="mention-option-avatar";avatar.style.backgroundImage=avatarGradient(person);if(photo){const img=document.createElement("img");img.src=photo;img.alt="";avatar.appendChild(img)}else avatar.textContent=label.slice(0,1);const names=document.createElement("span");names.className="mention-option-names";const display=document.createElement("strong");display.textContent=person.isSnowBall?"SnowBall":label;display.style.cssText=person.isSnowBall?"color:#fff!important;-webkit-text-fill-color:#fff!important;font-weight:800":nameStyle(person);const username=document.createElement("small");username.textContent=`@${person.username||person.displayName||"user"}`;names.append(display,username);const swatch=document.createElement("i");swatch.className="mention-option-color";swatch.style.background=person.isSnowBall?"#a78be8":colorOf(person);if(person.isSnowBall){const bow=document.createElement("span");bow.textContent=" 🎀";bow.style.color="inherit";display.appendChild(bow);}b.append(avatar,names,swatch);b.addEventListener("mousedown",e=>e.preventDefault());b.addEventListener("click",()=>{
-      const start=caret-match[1].length-1,token=person.isSnowBall?"@SnowBall ":`@${person.displayName||person.username} `;
+    active.forEach(person=>{const b=document.createElement("button");b.type="button";b.className="mention-option";b.style.setProperty("--mention-color",person.isSnowBall?"#ec65c8":colorOf(person));const photo=person.photoURL||"";const label=person.displayName||person.username||"عضو";const avatar=document.createElement("span");avatar.className="mention-option-avatar";avatar.style.backgroundImage=avatarGradient(person);if(photo){const img=document.createElement("img");img.src=photo;img.alt="";avatar.appendChild(img)}else avatar.textContent=label.slice(0,1);const names=document.createElement("span");names.className="mention-option-names";const display=document.createElement("strong");display.textContent=person.isSnowBall?"SnowBall":person.isNeru?"Neru":label;display.style.cssText=person.isSnowBall?"color:#fff!important;-webkit-text-fill-color:#fff!important;font-weight:800":nameStyle(person);const username=document.createElement("small");username.textContent=`@${person.username||person.displayName||"user"}`;names.append(display,username);const swatch=document.createElement("i");swatch.className="mention-option-color";swatch.style.background=person.isSnowBall?"#a78be8":colorOf(person);if(person.isSnowBall){const bow=document.createElement("span");bow.textContent=" 🎀";bow.style.color="inherit";display.appendChild(bow);}b.append(avatar,names,swatch);b.addEventListener("mousedown",e=>e.preventDefault());b.addEventListener("click",()=>{
+      const start=caret-match[1].length-1,token=person.isSnowBall?"@SnowBall ":person.isNeru?"@Neru ":`@${person.displayName||person.username} `;
       input.value=input.value.slice(0,start)+token+input.value.slice(caret);const next=start+token.length;input.focus();input.setSelectionRange(next,next);close();
     });menu.appendChild(b);});
     // Broadcast mentions intentionally stay at the bottom of the picker.
@@ -1916,8 +1935,7 @@ const SNOWBALL_COMMANDS=[
  ['/fact','Fun','معلومة غريبة','Share a fun fact'], ['/quote','Fun','اقتباس لطيف','Share a quote'],
  ['/compliment','Fun','مجاملة','Send a compliment to a member','member'], ['/roast','Fun','هزار خفيف','Playfully tease a member','member'],
  ['/ship','Fun','اختيار ثنائي مضحك','Pair two members for fun','two'], ['/love','Fun','رسالة لطيفة','Send a sweet message','member'],
- ['/hug','Fun','حضن افتراضي','Send a virtual hug','member'], ['/slap','Fun','كف خفيف','A harmless playful slap','member'], ['/سنو حضن','Fun','سنو بول تحضن عضوة','SnowBall hugs a member','member'], ['/سنو كف','Fun','سنو بول تدي عضوة كف','SnowBall gives a playful slap','member'], ['/rate','Fun','تقييم عشوائي','Give a random rating','member'],
- ['/slap','Fun','ضربة مخدة كرتونية','A harmless pillow bonk','member'],
+ ['/hug','Fun','حضن افتراضي','Send a virtual hug','member'], ['/slap','Fun','كف خفيف','A harmless playful slap','member'], ['/rate','Fun','تقييم عشوائي','Give a random rating','member'],
  ['/كت','Games','لعبة الكت والأسئلة','Start the chat question game'], ['/coin','Games','رمي عملة','Flip a coin'], ['/roll','Games','رمي نرد','Roll a dice'], ['/guess','Games','تخمين رقم','Guess a number'],
  ['/riddle','Games','لغز','Start a riddle'], ['/quiz','Games','سؤال معلومات','Start a quick quiz'],
  ['/wouldyourather','Games','اختاري بين حاجتين','Choose between two options'], ['/pick','Games','اختيار عضو عشوائيًا','Pick a random member'],
@@ -1932,6 +1950,15 @@ const SNOWBALL_COMMANDS=[
  ['/nicknames','Group Admin','عرض الأسماء المستعارة','List custom member names'],
  ['/delete','Group Admin','حذف رسائل للجميع','Delete recent messages for everyone']
 ];
+function activeBotCommands(){
+ const neru=activeBotKind()==='neru';
+ const prefix=neru?'/نيرو':'/سنو';
+ const hugLabel=neru?'نيرو تحضن عضوة':'سنو بول تحضن عضوة';
+ const slapLabel=neru?'نيرو تدي عضوة كف':'سنو بول تدي عضوة كف';
+ const hugEnglish=neru?'Neru hugs a member':'SnowBall hugs a member';
+ const slapEnglish=neru?'Neru gives a playful slap':'SnowBall gives a playful slap';
+ return [...SNOWBALL_COMMANDS, [prefix+' حضن','Fun',hugLabel,hugEnglish,'member'], [prefix+' كف','Fun',slapLabel,slapEnglish,'member']];
+}
 const commandInput=$("messageInput"),commandMenu=$("snowballCommandMenu");
 function positionSnowballCommandMenu(){
  if(!commandMenu||commandMenu.classList.contains('hidden'))return;
@@ -2006,18 +2033,19 @@ function renderSnowballCommands(){
    });
    return;
  }
- const match=value.match(/^\/([a-z]*)$/i);
+ const match=value.match(/^\/([\p{L}]*)$/u);
  if(!match){commandMenu.classList.add('hidden');return;}
- const q=match[1].toLowerCase(),found=SNOWBALL_COMMANDS.filter(x=>x[0].slice(1).startsWith(q));
+ const q=match[1].toLowerCase(),commands=activeBotCommands(),found=commands.filter(x=>x[0].slice(1).toLowerCase().startsWith(q));
  if(!found.length){commandMenu.classList.add('hidden');return;}
  commandMenu.dataset.menuMode='commands';
- commandMenu.innerHTML=found.map(x=>`<button type="button" class="snowball-command-option" data-command="${x[0]}"><span class="snowball-command-icon">🎀</span><span><b>${x[0]}</b><small>${isEnglishUi()?x[3]:x[2]}</small></span><span class="snowball-command-category">${x[1]}</span></button>`).join('');
+ const botCommandIcon=activeBotKind()==="snowball"?"🎀":"🖤";
+ commandMenu.innerHTML=found.map(x=>`<button type="button" class="snowball-command-option" data-command="${x[0]}"><span class="snowball-command-icon">${botCommandIcon}</span><span><b>${x[0]}</b><small>${isEnglishUi()?x[3]:x[2]}</small></span><span class="snowball-command-category">${x[1]}</span></button>`).join('');
  commandMenu.classList.remove('hidden');
  requestAnimationFrame(positionSnowballCommandMenu);
  commandMenu.querySelectorAll('[data-command]').forEach(btn=>{
    btn.addEventListener('mousedown',e=>e.preventDefault());
    btn.onclick=()=>{
-     const def=SNOWBALL_COMMANDS.find(x=>x[0]===btn.dataset.command);
+     const def=activeBotCommands().find(x=>x[0]===btn.dataset.command);
      commandInput.value=btn.dataset.command+(def?.[4]?' @':'');
      commandInput.focus();commandInput.setSelectionRange(commandInput.value.length,commandInput.value.length);
      commandMenu.classList.add('hidden');
@@ -2027,11 +2055,11 @@ function renderSnowballCommands(){
 }
 commandInput?.addEventListener('input',renderSnowballCommands);
 commandInput?.addEventListener('keydown',e=>{if(e.key==='Escape')commandMenu?.classList.add('hidden');if(e.key==='Tab'&&!commandMenu?.classList.contains('hidden')){const first=commandMenu.querySelector('[data-command], [data-member-username]');if(first){e.preventDefault();first.click();}}});
-async function sendSnowballCommand(text,threadId){const sent=await addDoc(collection(db,'threads',threadId,'messages'),{text,botCommand:true,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||'',deliveredBy:[],readBy:[],createdAt:serverTimestamp(),...(replyTarget?{replyTo:buildReplyReference(replyTarget)}:{})});const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowball',threadId,text,messageId:sent.id})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.detail||'تعذر تشغيل SnowBall');return data;}
-async function sendSnowballExpireGame(threadId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballExpireGame',threadId})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.detail||'تعذر إنهاء لعبة XO');return data;}
-async function sendSnowballAnswer(text,threadId,messageId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballAnswer',threadId,text,messageId})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر التحقق من إجابة اللعبة');return data;}
-async function sendSnowballMention(text,threadId,messageId){const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballMention',threadId,text,messageId})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر مناداة SnowBall');return data;}
-async function sendSnowballChat(text,messageId,threadId){if(!currentUser)return;const token=await currentUser.getIdToken();const response=await fetch(NOTIFICATION_WORKER_URL,{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballChat',threadId,messageId,text})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.detail||data.error||`SnowBall HTTP ${response.status}`);if(data.ignored){return data;}return data;}
+async function sendSnowballCommand(text,threadId){const sent=await addDoc(collection(db,'threads',threadId,'messages'),{text,botCommand:true,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||'',deliveredBy:[],readBy:[],createdAt:serverTimestamp(),...(replyTarget?{replyTo:buildReplyReference(replyTarget)}:{})});const token=await currentUser.getIdToken();const response=await fetch(activeBotWorkerUrl(),{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowball',threadId,text,messageId:sent.id})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.detail||'تعذر تشغيل SnowBall');return data;}
+async function sendSnowballExpireGame(threadId){const token=await currentUser.getIdToken();const response=await fetch(activeBotWorkerUrl(),{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballExpireGame',threadId})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||data.detail||'تعذر إنهاء لعبة XO');return data;}
+async function sendSnowballAnswer(text,threadId,messageId){const token=await currentUser.getIdToken();const response=await fetch(activeBotWorkerUrl(),{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballAnswer',threadId,text,messageId})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر التحقق من إجابة اللعبة');return data;}
+async function sendSnowballMention(text,threadId,messageId){const token=await currentUser.getIdToken();const response=await fetch(activeBotWorkerUrl(),{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballMention',threadId,text,messageId})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||data.detail||'تعذر مناداة SnowBall');return data;}
+async function sendSnowballChat(text,messageId,threadId){if(!currentUser)return;const token=await currentUser.getIdToken();const response=await fetch(activeBotWorkerUrl(),{method:'POST',headers:{'Authorization':`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({action:'snowballChat',threadId,messageId,text})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.detail||data.error||`SnowBall HTTP ${response.status}`);if(data.ignored){return data;}return data;}
 
 
 $("messageForm").addEventListener("submit",async e=>{
@@ -2043,9 +2071,9 @@ $("messageForm").addEventListener("submit",async e=>{
   // A lone slash opens the picker but is not a message or bot request.
   if(text==='/'&&!files.length&&!selectedChatMediaFile){commandMenu?.classList.remove('hidden');return;}
   try{
-    if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.?سنو\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
+    if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.?(?:سنو|نيرو)\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
       const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
-      await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.?سنو\s+/u,'/سنو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
+      await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.(سنو|نيرو)\s+/u,'/$1 ').replace(/^سنو\s+/u,'/سنو ').replace(/^نيرو\s+/u,'/نيرو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
     }
     if(editingId){
       if(!text)return toast("اكتب نص الرسالة الأول");
@@ -2059,10 +2087,10 @@ $("messageForm").addEventListener("submit",async e=>{
       if(replyTarget)payload.replyTo=buildReplyReference(replyTarget);
       const repliedToSnowBall=!!(replyTarget&&(replyTarget.senderId==="snowball-bot"||replyTarget.bot===true));
       const casualSnowBallTrigger=/(?:صباح(?:و|\s+الخير|\s+الفل|\s+العسل)?|مساء\s+الخير|السلام\s+عليكم|سلام\s+عليكم|وعليكم\s+السلام)/iu.test(text);
-      const snowballAddressed=/(?:^|[\s@])(?:snow\s*ball|سنو\s*بول|سنو)(?:🎀)?(?=$|[\s،,:.!؟!?])/iu.test(text);
-      const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||snowballAddressed||(isGroup()&&/(?:مين|حد|ايه رأيكم|إيه رأيكم|ما رأيكم|اقترحوا|ساعدوني|ساعدونا|سؤال للجروب|يا جماعة|صباح(?: الخير)?|مساء الخير)/iu.test(text)&&!text.startsWith('/')&&!files.length&&!selectedChatMediaFile);
+      const activeBotAddressed=activeBotKind()==='snowball'?/(?:^|[\s@])(?:snow\s*ball|سنو\s*بول|سنو)(?:🎀)?(?=$|[\s،,:.!؟!?])/iu.test(text):/(?:^|[\s@])(?:neru|نيرو)(?=$|[\s،,:.!؟!?])/iu.test(text);
+      const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||activeBotAddressed||(isGroup()&&/(?:مين|حد|ايه رأيكم|إيه رأيكم|ما رأيكم|اقترحوا|ساعدوني|ساعدونا|سؤال للجروب|يا جماعة|صباح(?: الخير)?|مساء الخير)/iu.test(text)&&!text.startsWith('/')&&!files.length&&!selectedChatMediaFile);
       // Let SnowBall participate in ordinary group conversation too; the Worker applies a group-wide cooldown.
-      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&& !["xo","ket"].includes(activeGroupMeta.snowballGame.type))sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('SnowBall game answer check failed:',error));if(shouldAskSnowBall&&!text.startsWith('/'))sendSnowballChat(text,sent.id,tid).catch(error=>{console.warn('SnowBall chat failed (developer diagnostics only):',error);});}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
+      playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&& !["xo","ket"].includes(activeGroupMeta.snowballGame.type))sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('Active bot game answer check failed:',error));if(shouldAskSnowBall&&!text.startsWith('/'))sendSnowballChat(text,sent.id,tid).catch(error=>{console.warn('Active bot chat failed (developer diagnostics only):',error);});}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
     }
     input.value="";input.style.height="auto";selectedMessageDecoration="";updateDecorationButton();replyTarget=null;$("replyPreview").classList.add("hidden");clearSelectedChatMedia();
     updateDoc(doc(db,"threads",tid),{updatedAt:serverTimestamp()}).catch(error=>console.warn("Thread timestamp sync pending:",error));
@@ -2269,11 +2297,14 @@ function openGroupSettings(){
   $("groupSettingsError").textContent="";renderGroupMembers();syncGroupAdminFields();$("groupSettingsModal").classList.remove("hidden");
 }
 
-document.addEventListener("click",event=>{if(event.target.closest("[data-open-snowball-profile]"))openPublicProfile(snowballProfile());});
+document.addEventListener("click",event=>{if(event.target.closest("[data-open-active-bot-profile]"))openPublicProfile(activeBotProfile());});
+let lastRenderedBotKind=activeBotKind();
+setInterval(()=>{const next=activeBotKind();if(next!==lastRenderedBotKind){lastRenderedBotKind=next;if(isGroup())renderGroupMembers();if(commandMenu)commandMenu.classList.add("hidden");}},15000);
 function renderGroupMembers(){
   const list=$("groupMembersList");if(!list)return;
   const isAdmin=isCurrentGroupAdmin();
-  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{},admin=activeGroupMeta.admins.includes(uid),label=activeGroupMeta.nicknames?.[uid]||person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("")+`<button type="button" class="group-member-row snowball-member-row" data-open-snowball-profile><span class="group-member-avatar"><img src="./snowball-avatar.png" alt=""></span><span class="group-member-identity"><strong>SnowBall 🎀</strong><small>متصل الآن</small></span><small class="group-role-pill">روبوت</small></button>`;
+  const activeBot=activeBotProfile(),botKind=activeBotKind();
+  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{},admin=activeGroupMeta.admins.includes(uid),label=activeGroupMeta.nicknames?.[uid]||person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("")+`<button type="button" class="group-member-row snowball-member-row" data-open-active-bot-profile><span class="group-member-avatar"><img src="${$safe(activeBot.photoURL)}" alt=""></span><span class="group-member-identity"><strong>${$safe(activeBot.displayName)}</strong><small>متصل الآن</small></span><small class="group-role-pill">روبوت</small></button>`;
   list.querySelectorAll("[data-role-uid]").forEach(button=>button.addEventListener("click",()=>{const uid=button.dataset.roleUid;if(uid==="akY0uToWRiOIC6cibQO2rx4nt3f2")return;activeGroupMeta.admins=activeGroupMeta.admins.includes(uid)?activeGroupMeta.admins.filter(x=>x!==uid):[...activeGroupMeta.admins,uid];renderGroupMembers();}));
 }
 
@@ -2409,13 +2440,16 @@ async function loadFriendsStories(){
   const active=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.uid!==currentUser.uid&&Number(x.expiresAt||0)>Date.now()).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
   const grouped=new Map();active.forEach(x=>{if(!grouped.has(x.uid))grouped.set(x.uid,[]);grouped.get(x.uid).push(x)});
   const people=new Map();if(userProfiles instanceof Map)userProfiles.forEach((v,k)=>{if(k!==currentUser.uid)people.set(k,v)});
+  // Both bot profiles stay pinned in the Stories hub, even when their shift is inactive.
   people.set("snowball-bot",{id:"snowball-bot",displayName:"SnowBall 🎀",photoURL:"./snowball-avatar.png",decoration:"14",isSnowBall:true});
+  people.set("neru-bot",neruProfile());
   grouped.forEach((items,uid)=>{if(!people.has(uid))people.set(uid,{id:uid,displayName:items[0].displayName||(en?"Friend":"صديق")})});
   host.innerHTML="";if(!people.size){host.innerHTML=`<div class="stories-empty-state"><span>♡</span><b>${en?"No people to show yet":"لا يوجد أشخاص لعرضهم حاليًا"}</b></div>`;return;}
-  people.forEach((person,uid)=>{const isSnowBall=uid==="snowball-bot";const items=grouped.get(uid)||[];const has=isSnowBall||items.length>0;const card=document.createElement("button");card.type="button";card.className=`stories-friend-card ${has?"has-story":"no-story"}`;card.disabled=!has;card.setAttribute("aria-label",`${person.displayName||person.username||""}${has?(en?", has a story":", لديه حالة"):(en?", no story":", بدون حالة")}`);
+  people.forEach((person,uid)=>{const isSnowBall=uid==="snowball-bot",isNeru=uid==="neru-bot";const items=grouped.get(uid)||[];const has=isSnowBall||isNeru||items.length>0;const card=document.createElement("button");card.type="button";card.className=`stories-friend-card ${has?"has-story":"no-story"}`;card.disabled=!has;card.setAttribute("aria-label",`${person.displayName||person.username||""}${has?(en?", has a story":", لديه حالة"):(en?", no story":", بدون حالة")}`);
    const avatar=document.createElement("span");avatar.className="stories-friend-avatar";if(person.photoURL){const img=document.createElement("img");img.src=person.photoURL;img.alt="";avatar.append(img)}else avatar.textContent=(person.displayName||person.username||"♡").slice(0,1);
-   const info=document.createElement("span");info.className="stories-friend-info";const name=document.createElement("b");name.textContent=person.displayName||person.username||(en?"Friend":"صديق");name.style.cssText=nameStyle(person);const count=document.createElement("small");count.textContent=isSnowBall?"أنا البوتة الوحيدة هنا 😕":(has?(items[0]?.mediaType==="text"?(items[0].caption||"").slice(0,42):(en?`${items.length} ${items.length===1?"story":"stories"}`:`${items.length} حالة`)):(en?"No story":"لا توجد حالة"));info.append(name,count);card.append(avatar,info);
-   if(isSnowBall)card.onclick=()=>showStory({id:"snowball-permanent-status",uid:"snowball-bot",displayName:"SnowBall 🎀",mediaType:"text",caption:"أنا البوتة الوحيدة هنا 😕",permanent:true});
+   const info=document.createElement("span");info.className="stories-friend-info";const name=document.createElement("b");name.textContent=person.displayName||person.username||(en?"Friend":"صديق");name.style.cssText=nameStyle(person);const count=document.createElement("small");count.textContent=isSnowBall?"نيرو 🫶🏻":isNeru?neruProfile().statusText:(has?(items[0]?.mediaType==="text"?(items[0].caption||"").slice(0,42):(en?`${items.length} ${items.length===1?"story":"stories"}`:`${items.length} حالة`)):(en?"No story":"لا توجد حالة"));info.append(name,count);card.append(avatar,info);
+   if(isSnowBall)card.onclick=()=>showStory({id:"snowball-permanent-status",uid:"snowball-bot",displayName:"SnowBall 🎀",mediaType:"text",caption:"نيرو 🫶🏻",permanent:true});
+   else if(isNeru)card.onclick=()=>showStory({id:"neru-permanent-status",uid:"neru-bot",displayName:"Neru",mediaType:"text",caption:neruProfile().statusText,permanent:true});
    else if(has)card.onclick=()=>{let i=0;const play=()=>{if(i<items.length)showStory(items[i++]);};play()};host.append(card);
   });
  }catch(e){console.error(e);host.innerHTML=`<span class="profile-hint">${en?"Could not load people.":"تعذر تحميل الأشخاص."}</span>`}
@@ -2501,15 +2535,16 @@ async function loadMyStories(){
 }
 
 async function openPublicProfile(profile){
-  if(!profile)return;const isSnowBall=profile.id==="snowball-bot";if(isSnowBall)profile=snowballProfile();const modal=$("publicProfileModal"),en=localStorage.getItem("bubble-chat-language")==="en";
+  if(!profile)return;const isSnowBall=profile.id==="snowball-bot",isNeru=profile.id==="neru-bot";if(isSnowBall)profile=snowballProfile();if(isNeru)profile=neruProfile();const isPermanentBot=isSnowBall||isNeru;const modal=$("publicProfileModal"),en=localStorage.getItem("bubble-chat-language")==="en";
   $("publicProfileName").textContent=profile.displayName||profile.username||(en?"User":"مستخدم");$("publicProfileName").style.cssText=isSnowBall?"color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important":nameStyle(profile);$("publicProfileDecoration").innerHTML=profile.decoration?`<img src="${decorationUrl(isSnowBall?"14":profile.decoration)}" alt="">`:"";
-  $("publicProfileStatus").textContent=isSnowBall?"متصل الآن":(profile.statusText||presenceInfo(profile).text);$("publicProfileBio").textContent=profile.bio||(en?"No bio yet.":"لا توجد نبذة تعريفية بعد.");
+  $("publicProfileStatus").textContent=isPermanentBot?"متصل الآن":presenceInfo(profile).text;$("publicProfileBio").textContent=profile.bio||(en?"No bio yet.":"لا توجد نبذة تعريفية بعد.");
   const banner=$("publicProfileBanner");banner.style.height="150px";banner.style.backgroundImage=isSnowBall?'url("./snowbanner.gif")':(profile.bannerURL?`url("${profile.bannerURL.replaceAll('"','').replaceAll("\\",'')}")`:profileGradient(profile));
   const avatar=$("publicProfileAvatar");avatar.innerHTML=profile.photoURL?`<img src="${$safe(profile.photoURL)}" alt="">`:$safe((profile.displayName||profile.username||"♡").slice(0,1));avatar.style.width=avatar.style.height="104px";avatar.style.backgroundImage=avatarGradient(profile);avatar.classList.toggle('has-decoration',!!profile.decoration);
-  const list=$("publicStoriesItems"),mediaSection=document.querySelector("#publicProfileMediaItems")?.closest(".public-profile-media");if(list)list.innerHTML="";if(mediaSection)mediaSection.style.display=isSnowBall?"none":"";
-  if(isSnowBall){
-    const status=document.createElement("button");status.type="button";status.className="story-thumb snowball-permanent-status";status.textContent="أنا البوتة الوحيدة هنا 😕";
-    status.onclick=()=>showStory({id:"snowball-permanent-status",uid:"snowball-bot",displayName:"SnowBall 🎀",mediaType:"text",caption:"أنا البوتة الوحيدة هنا 😕",permanent:true});
+  const list=$("publicStoriesItems"),mediaSection=document.querySelector("#publicProfileMediaItems")?.closest(".public-profile-media");if(list)list.innerHTML="";if(mediaSection)mediaSection.style.display=isPermanentBot?"none":"";
+  if(isPermanentBot){
+    const caption=isSnowBall?"نيرو 🫶🏻":neruProfile().statusText;
+    const status=document.createElement("button");status.type="button";status.className=`story-thumb snowball-permanent-status ${isNeru?"neru-permanent-status":""}`;status.textContent=caption;
+    status.onclick=()=>showStory({id:isSnowBall?"snowball-permanent-status":"neru-permanent-status",uid:profile.id,displayName:profile.displayName,mediaType:"text",caption,permanent:true});
     list.append(status);modal.classList.remove("hidden");return;
   }
   list.innerHTML=`<span class="profile-hint">${en?"Loading stories...":"جاري تحميل الحالات..."}</span>`;
@@ -2592,8 +2627,8 @@ function openSharedMediaSheet(items,en){
 }
 
 function showStory(story){
-  viewedStory=story;const isSnowBall=story.uid==="snowball-bot";
-  $("deleteViewedStory").classList.toggle("hidden",story.uid!==currentUser.uid||isSnowBall);
+  viewedStory=story;const isSnowBall=story.uid==="snowball-bot",isNeru=story.uid==="neru-bot",isPermanentBot=isSnowBall||isNeru;
+  $("deleteViewedStory").classList.toggle("hidden",story.uid!==currentUser.uid||isPermanentBot);
   const holder=$("storyViewerMedia");holder.innerHTML=story.mediaType==="video"?`<video src="${$safe(story.mediaUrl)}" controls autoplay playsinline></video>`:story.mediaType==="image"?`<img src="${$safe(story.mediaUrl)}" alt="الحالة">`:`<div class="story-text-card">${$safe(story.caption||"")}</div>`;
   $("storyViewerCaption").textContent=story.mediaType==="text"?"":(story.caption||"");
   let reply=$("storyPrivateReply");
@@ -2603,8 +2638,8 @@ function showStory(story){
     $("storyViewer").querySelector(".story-viewer-card").appendChild(reply);
     reply.addEventListener("submit",sendStoryPrivateReply);
   }
-  reply.classList.toggle("hidden",story.uid===currentUser.uid&&!isSnowBall);$("storyReplyInput").value="";
-  if(isSnowBall){reply.classList.remove("hidden");const input=$("storyReplyInput");if(input)input.placeholder="علّقي على حالة SnowBall...";}
+  reply.classList.toggle("hidden",story.uid===currentUser.uid&&!isPermanentBot);$("storyReplyInput").value="";
+  if(isSnowBall||isNeru){reply.classList.remove("hidden");const input=$("storyReplyInput");if(input)input.placeholder=isNeru?"ردّي على حالة Neru...":"علّقي على حالة SnowBall...";}
   const viewer=$("storyViewer");
   if(viewer.parentElement!==document.body)document.body.appendChild(viewer);
   viewer.classList.remove("hidden");viewer.style.zIndex="2147483000";viewer.style.position="fixed";viewer.style.inset="0";
@@ -2620,12 +2655,24 @@ async function sendStoryPrivateReply(event){
       if(!groupSnap.exists())throw new Error("الجروب غير متاح حاليًا");
       const groupData=groupSnap.data()||{};
       if(!(groupData.participants||[]).includes(currentUser.uid))throw new Error("لازم تكوني عضوة في الجروب عشان تردّي على الحالة");
-      const sent=await addDoc(collection(db,"threads",tid,"messages"),{text,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp(),storyReply:{storyId:viewedStory.id,caption:viewedStory.caption||"أنا البوتة الوحيدة هنا 😕",mediaType:"text"}});
+      const sent=await addDoc(collection(db,"threads",tid,"messages"),{text,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp(),storyReply:{storyId:viewedStory.id,caption:viewedStory.caption||"نيرو 🫶🏻",mediaType:"text"}});
       await updateDoc(threadRef,{updatedAt:serverTimestamp()});
       const token=await currentUser.getIdToken();
-      const response=await fetch(NOTIFICATION_WORKER_URL,{method:"POST",headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({action:"snowballStoryReply",threadId:tid,text,storyId:viewedStory.id,messageId:sent.id,storyCaption:viewedStory.caption||"أنا البوتة الوحيدة هنا 😕"})});
+      const response=await fetch(NOTIFICATION_WORKER_URL,{method:"POST",headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({action:"snowballStoryReply",threadId:tid,text,storyId:viewedStory.id,messageId:sent.id,storyCaption:viewedStory.caption||"نيرو 🫶🏻"})});
       const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||"تعذر رد SnowBall");
       input.value="";notifyRecipients(tid,sent.id);toast("SnowBall ردّت عليكِ في الجروب 🎀");return;
+    }
+    if(viewedStory.uid==="neru-bot"){
+      const tid=GROUP_ID,threadRef=doc(db,"threads",tid);
+      const groupSnap=await getDoc(threadRef);if(!groupSnap.exists())throw new Error("الجروب غير متاح حاليًا");
+      const groupData=groupSnap.data()||{};if(!(groupData.participants||[]).includes(currentUser.uid))throw new Error("لازم تكوني عضوة في الجروب عشان تردّي على الحالة");
+      const caption=viewedStory.caption||neruProfile().statusText;
+      const sent=await addDoc(collection(db,"threads",tid,"messages"),{text,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp(),storyReply:{storyId:viewedStory.id,caption,mediaType:"text"}});
+      await updateDoc(threadRef,{updatedAt:serverTimestamp()});
+      const token=await currentUser.getIdToken();
+      const response=await fetch(NERU_WORKER_URL,{method:"POST",headers:{"Authorization":`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({action:"neruStoryReply",threadId:tid,text,storyId:viewedStory.id,messageId:sent.id,storyCaption:caption})});
+      const data=await response.json().catch(()=>({}));if(!response.ok||!data.ok)throw new Error(data.error||"تعذر رد Neru");
+      input.value="";notifyRecipients(tid,sent.id);toast("Neru ردّت على تعليقك 🖤");return;
     }
     let owner=userProfiles.get(viewedStory.uid);
     if(!owner){const ownerSnap=await getDoc(doc(db,"users",viewedStory.uid));if(ownerSnap.exists()){owner={id:viewedStory.uid,...ownerSnap.data()};userProfiles.set(viewedStory.uid,owner);}}

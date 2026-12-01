@@ -6596,6 +6596,11 @@ html *::-webkit-scrollbar,body *::-webkit-scrollbar,*::-webkit-scrollbar {
   border:2px solid rgba(255,255,255,.28)!important;border-radius:20px!important;
   box-shadow:0 6px 22px rgba(170,110,210,.18);
 }
+.neru-permanent-status{
+  color:#fff!important;
+  background:linear-gradient(145deg,#4a3b62,#b7a5d8)!important;
+  box-shadow:0 6px 22px rgba(110,88,145,.22);
+}
 .snowball-typing-status{color:#fff!important}
 .stories-friend-card:has(.stories-friend-info b){min-width:0}
 

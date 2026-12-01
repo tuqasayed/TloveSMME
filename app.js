@@ -1908,6 +1908,8 @@ attachMentionPicker($("messageInput"),$("chatMentionMenu"),()=>isGroup()?"group"
 
 const SNOWBALL_COMMANDS=[
  ['/help','General','قائمة الأوامر','Show all available commands'],
+ ['/learn','Learning','تعليم البرمجة خطوة بخطوة','Teach beginner web programming step by step'],
+ ['/programming','Learning','بدء تعليم HTML وCSS وJavaScript','Start beginner programming lessons'],
  ['/remember','Memory','حفظ معلومة في ذاكرة SnowBall','Save a fact in SnowBall memory'], ['/forget','Memory','نسيان معلومة محفوظة','Forget a saved fact'], ['/remind','Reminders','تذكير برسالة في وقت لاحق','Remind someone about a replied-to message'],
  ['/members','General','عرض عضوات الجروب','List group members'], ['/group','General','معلومات الجروب','Show group information'],
  ['/joke','Fun','نكتة سريعة','Tell a quick joke'], ['/meme','Fun','تعليق مضحك','Drop a funny comment'],
@@ -2038,6 +2040,8 @@ $("messageForm").addEventListener("submit",async e=>{
   const files=[...selectedChatMediaFiles];
   if((!text&&!files.length&&!selectedChatMediaFile)||!activeChat)return;
   const tid=activeThreadId(),file=files[0]||selectedChatMediaFile;
+  // A lone slash opens the picker but is not a message or bot request.
+  if(text==='/'&&!files.length&&!selectedChatMediaFile){commandMenu?.classList.remove('hidden');return;}
   try{
     if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.?سنو\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
       const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
@@ -2056,7 +2060,8 @@ $("messageForm").addEventListener("submit",async e=>{
       const repliedToSnowBall=!!(replyTarget&&(replyTarget.senderId==="snowball-bot"||replyTarget.bot===true));
       const casualSnowBallTrigger=/(?:صباح(?:و|\s+الخير|\s+الفل|\s+العسل)?|مساء\s+الخير|السلام\s+عليكم|سلام\s+عليكم|وعليكم\s+السلام)/iu.test(text);
       const snowballAddressed=/(?:^|[\s@])(?:snow\s*ball|سنو\s*بول|سنو)(?:🎀)?(?=$|[\s،,:.!؟!?])/iu.test(text);
-      const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||snowballAddressed;
+      const shouldAskSnowBall=repliedToSnowBall||casualSnowBallTrigger||snowballAddressed||(isGroup()&&/(?:مين|حد|ايه رأيكم|إيه رأيكم|ما رأيكم|اقترحوا|ساعدوني|ساعدونا|سؤال للجروب|يا جماعة|صباح(?: الخير)?|مساء الخير)/iu.test(text)&&!text.startsWith('/')&&!files.length&&!selectedChatMediaFile);
+      // Let SnowBall participate in ordinary group conversation too; the Worker applies a group-wide cooldown.
       playSound("messageSound");const sendPromise=addDoc(collection(db,"threads",tid,"messages"),payload);sendPromise.then(sent=>{notifyRecipients(tid,sent.id);if(isGroup()&&text){if(!text.startsWith('/')&&activeGroupMeta.snowballGame&& !["xo","ket"].includes(activeGroupMeta.snowballGame.type))sendSnowballAnswer(text,tid,sent.id).catch(error=>console.warn('SnowBall game answer check failed:',error));if(shouldAskSnowBall&&!text.startsWith('/'))sendSnowballChat(text,sent.id,tid).catch(error=>{console.warn('SnowBall chat failed (developer diagnostics only):',error);});}}).catch(error=>{console.error("Message sync failed:",error);toast("تعذر إرسال الرسالة بعد عودة الاتصال");});
     }
     input.value="";input.style.height="auto";selectedMessageDecoration="";updateDecorationButton();replyTarget=null;$("replyPreview").classList.add("hidden");clearSelectedChatMedia();

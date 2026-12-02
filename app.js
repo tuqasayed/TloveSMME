@@ -32,7 +32,7 @@ const NERU_WORKER_URL="https://neru-bot-worker.tukasayed123-039.workers.dev";
 const BOT_TIME_ZONE="Africa/Cairo";
 function activeBotKind(at=new Date()){
   const hour=Number(new Intl.DateTimeFormat("en-GB",{timeZone:BOT_TIME_ZONE,hour:"2-digit",hourCycle:"h23"}).formatToParts(at).find(p=>p.type==="hour")?.value??0);
-  return hour>=0&&hour<4?"snowball":"neru";
+  return hour>=12?"neru":"snowball";
 }
 function neruProfile(){return {id:"neru-bot",username:"neru",displayName:"Neru",photoURL:"./neru-avatar.jpg",bannerURL:"./neru-banner.gif",decoration:"14",color1:"#b7a5d8",color2:"#4a3b62",color:"#b7a5d8",bio:"كلكم حمير",statusText:"سنو بول 🫶🏻",presenceState:"online",isOnline:true};}
 function botProfileForId(id){return id==="neru-bot"?neruProfile():snowballProfile();}
@@ -241,9 +241,16 @@ function nameMarkup(value,p){
  return parts.map(part=>/^\p{Extended_Pictographic}/u.test(part)?`<span class="name-emoji">${$safe(part)}</span>`:`<span class="gradient-name-text" style="${nameStyle(p)}">${$safe(part)}</span>`).join("");
 }
 function renderMessageTextMarkup(value){
- let escaped=$safe(value);
+ const source=String(value||"");
+ const codeParts=[];
+ const withCode=source.replace(/```([\w#+.-]*)\s*\n?([\s\S]*?)```/g,(match,lang,code)=>{
+   const index=codeParts.length;
+   codeParts.push({lang:lang||"code",code:code.replace(/^\n|\n$/g,"")});
+   return `\u0000BUBBLE_CODE_${index}\u0000`;
+ });
+ let escaped=$safe(withCode);
  escaped=escaped.replace(/\:ce-([\w-]+)\:/g,(token,id)=>{const item=sharedCustomEmojis.find(e=>e.id===id);return item?`<img class="inline-custom-emoji" src="${$safe(item.url)}" alt="إيموجي" title="${$safe(item.label||'إيموجي')}" loading="lazy">`:token;});
- return escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
+ escaped=escaped.replace(/(^|\s)(https?:\/\/[^\s<]+)/gi,(all,space,url)=>`${space}<a class="message-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`).replace(/(^|\s)(@[\w\u0600-\u06FF.]+)/g,(all,space,tag)=>{
    const key=tag.slice(1).toLowerCase();
    if(["snowball","snowball🎀","neru"].includes(key)){
      const bot=key.startsWith("neru")?"neru":"snowball";
@@ -256,6 +263,11 @@ function renderMessageTextMarkup(value){
    const c1=person.color1||person.color||colorOf(person),c2=person.color2||c1;
    return `${space}<button type="button" class="mention-tag mention-profile-link" data-mention-uid="${$safe(person.id)}" style="--mention-color:${c1};--mention-color-2:${c2}"><span class="mention-gradient-text">${tag}</span></button>`;
  });
+ escaped=escaped.replace(/\u0000BUBBLE_CODE_(\d+)\u0000/g,(_,rawIndex)=>{
+   const item=codeParts[Number(rawIndex)];if(!item)return "";
+   return `<section class="message-code-card" dir="ltr"><header class="message-code-head"><span>${$safe(item.lang.toUpperCase())}</span><button type="button" class="message-code-copy" aria-label="نسخ الكود" title="نسخ الكود" data-copy-code="${$safe(item.code)}">⧉ <span>نسخ</span></button></header><pre><code>${$safe(item.code)}</code></pre></section>`;
+ });
+ return escaped;
 }
 function nameStyle(p){
  const fonts={noto:"'Noto Sans','Noto Sans Arabic','Noto Sans JP','Noto Sans SC','Noto Sans KR',sans-serif",arabic:"'Noto Sans Arabic','Noto Sans',sans-serif",serif:"'Noto Serif','Noto Naskh Arabic',serif","arabic-serif":"'Noto Naskh Arabic','Noto Serif',serif",mono:"'Noto Sans Mono','Noto Sans Arabic',monospace",kufi:"'Noto Kufi Arabic','Noto Sans',sans-serif"};
@@ -1851,13 +1863,20 @@ async function handleMessageAction(action,m,el){
   if(action==='reply'){replyTarget=m;editingId=null;$('replyText').textContent=`رد على ${m.senderName}: ${m.decoration==='envelope'&&!m.envelopeOpened?'رسالة لك 💌':((m.imageUrl||m.mediaType==='image')?'📷 صورة':m.mediaType==='video'?'🎬 فيديو':m.sticker?'ملصق':m.text||'رسالة').slice(0,90)}`;$('replyPreview').classList.remove('hidden');$('messageInput').focus()}
   if(action==='edit'){if(m.senderId!==currentUser.uid)return;editingId=m.id;replyTarget=null;$('messageInput').value=m.text||'';$('messageInput').focus();toast('عدّل الرسالة ثم اضغط إرسال')}
   if(action==='pin'){try{await updateDoc(doc(db,'threads',activeThreadId(),'messages',m.id),{pinned:!m.pinned,pinnedAt:!m.pinned?serverTimestamp():null});toast(m.pinned?'تم إلغاء التثبيت':'تم تثبيت الرسالة')}catch(error){console.error('Pin message failed:',error);toast('تعذر تغيير تثبيت الرسالة')}}
-  if(action==='delete-choice'){const canDeleteAll=m.senderId===currentUser.uid||(m.senderId==='snowball-bot'&&isCurrentGroupAdmin());const choice=await showMessageDeleteConfirm(m,canDeleteAll,isEnglishUi());if(choice==='all'&&canDeleteAll)action='delete-all';else if(choice==='me')action='delete-me';else return;}
+  if(action==='delete-choice'){const canDeleteAll=m.senderId===currentUser.uid||((m.senderId==='snowball-bot'||m.senderId==='neru-bot')&&isCurrentGroupAdmin());const choice=await showMessageDeleteConfirm(m,canDeleteAll,isEnglishUi());if(choice==='all'&&canDeleteAll)action='delete-all';else if(choice==='me')action='delete-me';else return;}
   if(action==='delete-me'){try{await updateDoc(doc(db,'threads',activeThreadId(),'messages',m.id),{deletedFor:arrayUnion(currentUser.uid)});toast('تم حذف الرسالة من عندك')}catch(error){console.error(error);toast('تعذر حذف الرسالة')}}
-  if(action==='delete-all'){if(m.senderId!==currentUser.uid&&!(m.senderId==='snowball-bot'&&isCurrentGroupAdmin()))return toast('حذف لدى الجميع غير مسموح');try{await updateDoc(doc(db,'threads',activeThreadId(),'messages',m.id),{deletedForAll:true,text:'',deletedAt:serverTimestamp()});toast('تم حذف الرسالة لدى الجميع')}catch(error){console.error(error);toast('تعذر حذف الرسالة لدى الجميع')}}
+  if(action==='delete-all'){if(m.senderId!==currentUser.uid&&!((m.senderId==='snowball-bot'||m.senderId==='neru-bot')&&isCurrentGroupAdmin()))return toast('حذف لدى الجميع غير مسموح');try{await updateDoc(doc(db,'threads',activeThreadId(),'messages',m.id),{deletedForAll:true,text:'',deletedAt:serverTimestamp()});toast('تم حذف الرسالة لدى الجميع')}catch(error){console.error(error);toast('تعذر حذف الرسالة لدى الجميع')}}
 }
 
 $("pinnedBar").addEventListener("click",event=>{const item=event.target.closest("[data-jump]");if(item)jumpToMessage(item.dataset.jump)});
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeMessageContext()});
+$("messages")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-copy-code]");if(!button)return;
+ const code=button.getAttribute("data-copy-code")||"";
+ try{await navigator.clipboard.writeText(code);button.classList.add("copied");button.querySelector("span").textContent="اتنسخ";setTimeout(()=>{button.classList.remove("copied");const label=button.querySelector("span");if(label)label.textContent="نسخ";},1300);}
+ catch(error){const area=document.createElement("textarea");area.value=code;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();const ok=document.execCommand("copy");area.remove();if(ok){button.classList.add("copied");button.querySelector("span").textContent="اتنسخ";setTimeout(()=>{button.classList.remove("copied");const label=button.querySelector("span");if(label)label.textContent="نسخ";},1300);}else toast("تعذر نسخ الكود على الجهاز ده");}
+});
+
 
 async function reactTo(m,emoji){
   const r=doc(db,"threads",activeThreadId(),"messages",m.id),snap=await getDoc(r),data=snap.data()||{},reactions={...(data.reactions||{})},arr=[...(reactions[emoji]||[])];

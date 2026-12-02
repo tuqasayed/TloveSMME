@@ -6661,3 +6661,47 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
 #chatMentionMenu.mention-menu:not(.hidden){visibility:visible!important;pointer-events:auto!important}
 /* Name gradients apply to text only; emoji retain their native emoji colors. */
 .gradient-name-text .name-emoji,.gradient-name-text .emoji, .name-emoji{background:none!important;background-image:none!important;background-clip:border-box!important;-webkit-background-clip:border-box!important;color:initial!important;-webkit-text-fill-color:initial!important;filter:none!important;opacity:1!important}
+
+
+/* Readable, selectable code blocks with a one-tap copy control. */
+.message-code-card{margin:10px 0;border:1px solid rgba(167,139,250,.42);border-radius:12px;overflow:hidden;background:#101018;max-width:100%;direction:ltr;text-align:left}
+.message-code-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 10px;background:rgba(167,139,250,.12);border-bottom:1px solid rgba(167,139,250,.22);color:#c9b8ff;font:700 11px/1.4 ui-monospace,monospace;letter-spacing:.06em}
+.message-code-copy{display:inline-flex;align-items:center;gap:6px;border:1px solid rgba(201,184,255,.3);border-radius:8px;padding:5px 9px;background:rgba(255,255,255,.06);color:#f4efff;font:600 11px/1.2 inherit;cursor:pointer;transition:background .16s,border-color .16s}
+.message-code-copy:hover,.message-code-copy.copied{background:rgba(167,139,250,.22);border-color:rgba(201,184,255,.7)}
+.message-code-card pre{margin:0;padding:12px;overflow-x:auto;white-space:pre;tab-size:2;-webkit-overflow-scrolling:touch}
+.message-code-card code{display:block;color:#f2edff;font:13px/1.65 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;white-space:pre;user-select:text}
+
+
+/* Keep every reply header self-contained, including long Arabic text and @mentions. */
+.message .reply-quote {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  white-space: normal !important;
+  overflow: hidden !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  line-height: 1.55 !important;
+}
+.message .reply-quote > b,
+.message .reply-quote > span {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+.message .reply-quote .mention-tag,
+.message .reply-quote a {
+  max-width: 100% !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  vertical-align: baseline;
+}

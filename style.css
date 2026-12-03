@@ -6745,3 +6745,139 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
   padding:0;
   line-height:1;
 }
+
+
+/* Bubble Chat: unified message sizing and permanent floral corner artwork */
+.message-row .message {
+  position: relative !important;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 92px;
+  max-width: min(78%, 460px) !important;
+  padding: 18px 19px 15px !important;
+  overflow: visible !important;
+  isolation: isolate;
+}
+.message-row .message > .message-corner-flower {
+  position: absolute !important;
+  display: block;
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  opacity: .94;
+}
+.message-row .message > .message-corner-flower.c1 {
+  top: -10px;
+  left: -10px;
+}
+.message-row .message > .message-corner-flower.c2 {
+  right: -10px;
+  bottom: -10px;
+}
+.message-row .message > *:not(.message-corner-flower) {
+  position: relative;
+  z-index: 1;
+}
+.message-row .message > p.message-bidi-text {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  line-height: 1.65;
+}
+.message-row .message .message-meta {
+  min-height: 12px;
+  margin-top: 5px;
+}
+.message-row .message .message-media-content,
+.message-row .message .message-photo-grid,
+.message-row .message .message-image-link {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+@media (max-width: 760px) {
+  .message-row .message {
+    min-width: 86px;
+    max-width: min(80vw, 390px) !important;
+    padding: 16px 16px 13px !important;
+  }
+  .message-row .message > .message-corner-flower {
+    width: 44px;
+    height: 44px;
+  }
+  .message-row .message > .message-corner-flower.c1 { top: -8px; left: -8px; }
+  .message-row .message > .message-corner-flower.c2 { right: -8px; bottom: -8px; }
+}
+
+
+/* Bot identity accents: subtle outlines only, keeping the shared bubble design. */
+.message.snowball-message {
+  border: 1px solid rgba(255,255,255,.62) !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.035), 0 3px 12px rgba(255,255,255,.025) !important;
+}
+.message.neru-message {
+  border: 1px solid rgba(226,105,112,.58) !important;
+  box-shadow: 0 0 0 1px rgba(226,105,112,.045), 0 3px 12px rgba(190,75,85,.045) !important;
+}
+/* Reply quote is a compact preview, never a nested rich-message/code card. */
+.message .reply-quote {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+.message .reply-quote > b {
+  display: block !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.message .reply-quote > span {
+  display: -webkit-box !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  line-height: 1.35 !important;
+  max-height: calc(1.35em * 2) !important;
+  -webkit-box-orient: vertical !important;
+  -webkit-line-clamp: 2 !important;
+  text-overflow: ellipsis !important;
+}
+
+
+/* Clearly visible identity borders around the entire bot message bubble. */
+.message-row .message.snowball-message {
+  border: 2px solid rgba(255,255,255,.88) !important;
+  outline: 1px solid rgba(255,255,255,.20) !important;
+  outline-offset: -1px !important;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.10) !important;
+}
+.message-row .message.neru-message {
+  border: 2px solid rgba(225,91,103,.90) !important;
+  outline: 1px solid rgba(225,91,103,.24) !important;
+  outline-offset: -1px !important;
+  box-shadow: inset 0 0 0 1px rgba(225,91,103,.12) !important;
+}
+.group-member-row.group-member-profile-target {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, border-color .15s ease, transform .15s ease;
+}
+.group-member-row.group-member-profile-target:hover,
+.group-member-row.group-member-profile-target:focus-visible {
+  background: color-mix(in srgb, var(--theme-color, #a78be8) 10%, var(--field, #faf9ff));
+  border-color: color-mix(in srgb, var(--theme-color, #a78be8) 42%, var(--line));
+  outline: none;
+}
+.group-member-row.group-member-profile-target:active { transform: scale(.995); }

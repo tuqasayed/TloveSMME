@@ -6705,3 +6705,43 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
   overflow-wrap: anywhere !important;
   vertical-align: baseline;
 }
+
+
+/* Reply header containment: keep the preview inside its own compact row. */
+#replyPreview.reply-preview{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow:hidden;
+  contain:layout paint;
+  padding:6px 10px;
+}
+#replyPreview #replyText{
+  display:-webkit-box;
+  flex:1 1 0%;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+  line-height:1.35;
+  max-height:2.7em;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  text-overflow:ellipsis;
+}
+#replyPreview #cancelReply{
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+  min-width:28px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  line-height:1;
+}

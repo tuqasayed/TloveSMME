@@ -677,6 +677,43 @@ function loadCurrentDailyQuestion(){
     renderMemberQuestion({id:q.id,...q.data()});
   },e=>{console.warn("Question listener:",e);const list=$("notificationsContent");if(list){let host=$("dailyQuestionMember");if(!host){host=document.createElement("div");host.id="dailyQuestionMember";list.append(host);}host.innerHTML=`<p class="inbox-empty">${isEnglishUi()?"Could not load today's question.":"تعذر تحميل سؤال اليوم."}</p>`;}});
 }
+
+function normalizeDailyAnswerText(value){
+  return String(value||"").toLocaleLowerCase("ar")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g,"")
+    .replace(/[أإآٱ]/g,"ا")
+    .replace(/ى/g,"ي")
+    .replace(/[ؤئ]/g,"ء")
+    .replace(/[ـ.,،؛:!?؟"'`()[\]{}<>]/g," ")
+    .replace(/\s+/g," ").trim();
+}
+const DAILY_KEYWORD_SPELLING_VARIANTS={
+  "الله":["اللة","اللاه"],
+  "محمد":["محم","محد"],
+  "الصلاة":["الصلاه","الصله","صلات"],
+  "الزكاة":["الزكاه","الزكا"],
+  "رمضان":["رمظان","رمضانن"],
+  "القرآن":["القران","القرءان","القرأن"],
+  "الوضوء":["الوضو","الوضؤ"],
+  "الفجر":["الفجرر"],
+  "الجمعة":["الجمعه","الجمع"],
+  "الرحمة":["الرحمه","الرحمه"],
+  "التوبة":["التوبه","التوبا"],
+  "الصدقة":["الصدقه","الصدقه"],
+  "مكة":["مكه","مكه"],
+  "الكعبة":["الكعبه","الكعب"],
+  "الإسلام":["الاسلام","الاسلم"]
+};
+function dailyAnswerMatchesKeywords(answer,keywords){
+  const normalized=normalizeDailyAnswerText(answer);
+  return (Array.isArray(keywords)?keywords:[]).some(keyword=>{
+    const key=normalizeDailyAnswerText(keyword);
+    if(!key)return false;
+    const variants=[key,...(DAILY_KEYWORD_SPELLING_VARIANTS[keyword]||[]).map(normalizeDailyAnswerText)];
+    return variants.some(v=>v && (` ${normalized} `).includes(` ${v} `));
+  });
+}
+
 async function renderMemberQuestion(q){
   let host=$("dailyQuestionMember");if(!host){host=document.createElement("section");host.id="dailyQuestionMember";host.className="daily-question-card";$("notificationsContent")?.append(host);}
   host.className="daily-question-card";
@@ -687,11 +724,11 @@ async function renderMemberQuestion(q){
   if(!$("dailyQuestionMember")||$("dailyQuestionMember").dataset.questionId===q.id)return;
   host.dataset.questionId=q.id;
   host.innerHTML=`<div class="daily-kicker">✦ ${en?"QUESTION OF THE DAY":"سؤال اليوم"}</div><h3>${$safe(q.question||"")}</h3><form id="dailyAnswerForm"><textarea id="dailyAnswerInput" maxlength="1000" rows="3" placeholder="${en?"Write your answer...":"اكتب إجابتك..."}" ${alreadyAnswered?"disabled":""}>${$safe(existing)}</textarea><button type="submit" ${alreadyAnswered?"disabled":""}>${alreadyAnswered?(en?"Already answered":"تمت الإجابة"):en?"Reply":"الرد"}</button></form>${alreadyAnswered?`<small class="daily-locked-note">${en?"You can answer only once.":"مسموح بإجابة واحدة بس."}</small>`:""}<div class="daily-answers" id="dailyAnswers"></div>`;
-  $("dailyAnswerForm").addEventListener("submit",async e=>{e.preventDefault();const answer=$("dailyAnswerInput").value.trim();if(!answer||alreadyAnswered)return;try{const answerRef=doc(db,"dailyQuestions",q.id,"answers",currentUser.uid);const keywords=(Array.isArray(q.keywords)?q.keywords:String(q.keyword||"").split(/[\n,،]+/)).map(x=>String(x).trim()).filter(Boolean);const matched=keywords.some(keyword=>answer.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()));await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile.displayName||currentProfile.username,answer,developerReaction:matched?"star":"wrong",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});alreadyAnswered=true;$("dailyAnswerInput").disabled=true;$("dailyAnswerForm").querySelector("button").disabled=true;toast(en?"Answer saved ♡":"تم حفظ إجابتك ♡");}catch(err){console.error(err);toast(en?"You may have already answered.":"مسموح بإجابة واحدة، أو حصلت مشكلة في الحفظ.");}});
+  $("dailyAnswerForm").addEventListener("submit",async e=>{e.preventDefault();const answer=$("dailyAnswerInput").value.trim();if(!answer||alreadyAnswered)return;try{const answerRef=doc(db,"dailyQuestions",q.id,"answers",currentUser.uid);const keywords=(Array.isArray(q.keywords)?q.keywords:String(q.keyword||"").split(/[\n,،]+/)).map(x=>String(x).trim()).filter(Boolean);const matched=dailyAnswerMatchesKeywords(answer,keywords);await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile.displayName||currentProfile.username,answer,developerReaction:matched?"star":"wrong",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});alreadyAnswered=true;$("dailyAnswerInput").disabled=true;$("dailyAnswerForm").querySelector("button").disabled=true;toast(en?"Answer saved ♡":"تم حفظ إجابتك ♡");}catch(err){console.error(err);toast(en?"You may have already answered.":"مسموح بإجابة واحدة، أو حصلت مشكلة في الحفظ.");}});
   if(stopDailyAnswers)stopDailyAnswers();
   stopDailyAnswers=onSnapshot(query(collection(db,"dailyQuestions",q.id,"answers"),orderBy("createdAt","asc")),snap=>{
     const target=$("dailyAnswers");if(!target)return;
-    target.innerHTML=snap.docs.map(d=>{const a=d.data();const reaction=a.developerReaction==="star"?"⭐":a.developerReaction==="wrong"?"🐒":"";return `<article class="daily-answer"><b>${$safe(a.displayName||(en?"Member":"عضو"))}</b><p>${$safe(a.answer||"")}</p>${reaction?`<span class="answer-reaction">${reaction}</span>`:""}</article>`}).join("")||`<small>${en?"Be the first to answer.":"كن أول من يجيب."}</small>`;
+    target.innerHTML=snap.docs.map(d=>{const a=d.data();const reaction=a.developerReaction==="star"?"⭐":a.developerReaction==="wrong"?"🙊":"";return `<article class="daily-answer"><b>${$safe(a.displayName||(en?"Member":"عضو"))}</b><p>${$safe(a.answer||"")}</p>${reaction?`<span class="answer-reaction">${reaction}</span>`:""}</article>`}).join("")||`<small>${en?"Be the first to answer.":"كن أول من يجيب."}</small>`;
   },e=>console.warn(e));
 }
 function setupDeveloperCommunity(){

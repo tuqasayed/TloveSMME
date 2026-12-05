@@ -623,6 +623,69 @@ function setupMessageDecorationHold(){
 }
 setupMessageDecorationHold();
 
+let stopMemberDailyQuestion=null;
+function renderMemberDailyQuestion(questionDoc){
+  const list=$("notificationsContent");if(!list||!currentUser)return;
+  let host=$("memberDailyQuestion");
+  if(!host){host=document.createElement("section");host.id="memberDailyQuestion";host.className="daily-question-card";list.prepend(host);}
+  if(!questionDoc){host.remove();return;}
+  const {id,...q}=questionDoc;
+  const en=isEnglishUi();
+  const date=q.createdAt?.toDate?.();
+  const dateLabel=date?date.toLocaleString(en?"en-US":"ar-EG",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
+  host.innerHTML=`<small class="daily-kicker">${en?"DAILY QUESTION ✨":"سؤال اليوم ✨"}${dateLabel?` · ${$safe(dateLabel)}`:""}</small><h3>${$safe(q.question||"")}</h3><form id="memberDailyAnswerForm"><textarea id="memberDailyAnswer" maxlength="1000" rows="2" placeholder="${en?"Write your answer…":"اكتب إجابتك هنا..."}" required></textarea><button type="submit">${en?"Send answer":"إرسال الإجابة"}</button><small class="daily-answer-state" id="memberDailyAnswerState"></small></form><div class="daily-member-feedback" id="memberDailyFeedback"></div>`;
+  const form=$("memberDailyAnswerForm"),answerInput=$("memberDailyAnswer"),state=$("memberDailyAnswerState"),feedback=$("memberDailyFeedback");
+  const submit=form.querySelector('button[type="submit"]');
+  const answerRef=doc(db,"dailyQuestions",id,"answers",currentUser.uid);
+  const showSavedAnswer=a=>{
+    answerInput.value=a.answer||"";
+    answerInput.disabled=true;
+    submit.disabled=true;
+    submit.classList.add("hidden");
+    state.textContent=en?"Your answer has been submitted and cannot be edited.":"تم إرسال إجابتك، ومش هتقدر تعدّلها.";
+    if(a.developerReaction==="star")feedback.textContent=en?"Correct answer ⭐":"إجابة صحيحة ⭐";
+    else if(a.developerReaction==="wrong")feedback.textContent=en?"Incorrect answer 🙊":"إجابة خاطئة 🙊";
+    else feedback.textContent=en?"Your answer has been recorded.":"تم تسجيل إجابتك.";
+  };
+  getDoc(answerRef).then(snap=>{
+    if(!host.isConnected||$("memberDailyQuestion")!==host)return;
+    if(snap.exists())showSavedAnswer(snap.data());
+  }).catch(console.warn);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const answer=answerInput.value.trim();if(!answer)return;
+    submit.disabled=true;state.textContent=en?"Checking and sending…":"جارٍ فحص الإجابة وإرسالها...";
+    const keywords=Array.isArray(q.keywords)&&q.keywords.length?q.keywords:(q.keyword?[q.keyword]:[]);
+    const developerReaction=dailyAnswerMatchesKeywords(answer,keywords)?"star":"wrong";
+    try{
+      await setDoc(answerRef,{
+        uid:currentUser.uid,
+        displayName:currentProfile?.displayName||currentProfile?.username||currentUser.displayName||"عضو",
+        answer,
+        developerReaction,
+        createdAt:serverTimestamp()
+      });
+      showSavedAnswer({answer,developerReaction});
+    }catch(error){
+      console.error("Daily question answer:",error);
+      if(error.code==="permission-denied"){
+        state.textContent=en?"An answer was already submitted for this question.":"أنت أرسلت إجابتك قبل كده، ومينفعش تعدّلها.";
+        answerInput.disabled=true;submit.classList.add("hidden");
+      }else{
+        state.textContent=en?"Could not send your answer. Please try again.":"تعذر إرسال الإجابة. حاول مرة تانية.";
+        submit.disabled=false;
+      }
+    }
+  };
+}
+function watchDailyQuestionForMembers(){
+  if(!currentUser)return;
+  if(stopMemberDailyQuestion){stopMemberDailyQuestion();stopMemberDailyQuestion=null;}
+  stopMemberDailyQuestion=onSnapshot(query(collection(db,"dailyQuestions"),orderBy("createdAt","desc"),limit(1)),snap=>{
+    const latest=snap.docs[0];renderMemberDailyQuestion(latest?{id:latest.id,...latest.data()}:null);
+  },error=>{console.warn("Daily question listener:",error);const host=$("memberDailyQuestion");if(host)host.innerHTML=`<small>${isEnglishUi()?"Unable to load the daily question.":"تعذر تحميل سؤال اليوم."}</small>`;});
+}
+
 function inboxSeenStorageKey(){return `bubbleInboxSeenAt:${currentUser?.uid||"guest"}`;}
 function markInboxAsSeen(){
   try{localStorage.setItem(inboxSeenStorageKey(),String(Date.now()));}catch(e){}
@@ -657,6 +720,7 @@ function askElegantDelete(message){
 function startMemberInbox(){
   watchInboxUnread();
   watchStoriesUnread();
+  watchDailyQuestionForMembers();
   if(stopInboxMessages)stopInboxMessages();
   const list=$("notificationsContent");if(!list||!currentUser)return;
   if(!$("developerBroadcastList"))list.innerHTML=`<div id="developerBroadcastList"></div>`;
@@ -781,8 +845,7 @@ function watchDeveloperAnswers(questionId){
   const host=$("devQuestionAnswers");if(!host)return;
   stopDevAnswers=onSnapshot(query(collection(developerDb,"dailyQuestions",questionId,"answers"),orderBy("createdAt","asc")),snap=>{
     const en=isEnglishUi();
-    host.innerHTML=`<h3>${en?"Members' answers":"إجابات الأعضاء"} (${snap.size})</h3>`+snap.docs.map(d=>{const a=d.data();return `<article class="dev-answer-row"><div><b>${$safe(a.displayName||"عضو")}</b><p>${$safe(a.answer||"")}</p></div><div class="dev-answer-actions"><button type="button" data-answer="${$safe(d.id)}" data-reaction="star" title="إجابة صحيحة">⭐</button><button type="button" data-answer="${$safe(d.id)}" data-reaction="wrong" title="إجابة خاطئة">🙊</button></div></article>`}).join("");
-    host.querySelectorAll("[data-answer]").forEach(btn=>btn.onclick=async()=>{try{await updateDoc(doc(developerDb,"dailyQuestions",questionId,"answers",btn.dataset.answer),{developerReaction:btn.dataset.reaction});}catch(e){console.error(e);$("devQuestionState").textContent="تعذر حفظ التقييم."; }});
+    host.innerHTML=`<h3>${en?"Members' answers":"إجابات الأعضاء"} (${snap.size})</h3>`+snap.docs.map(d=>{const a=d.data();const result=a.developerReaction==="star"?"⭐":"🙊";const label=a.developerReaction==="star"?(en?"Correct":"صحيحة"):(en?"Incorrect":"خاطئة");return `<article class="dev-answer-row"><div><b>${$safe(a.displayName||"عضو")}</b><p>${$safe(a.answer||"")}</p></div><div class="dev-answer-result" title="${label}">${result}</div></article>`}).join("");
   },e=>{console.warn(e);host.textContent="تعذر تحميل الإجابات.";});
 }
 $("notificationsEntry")?.addEventListener("click",()=>{markInboxAsSeen();$("notificationsModal").classList.remove("hidden");startMemberInbox();});

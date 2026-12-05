@@ -46,6 +46,7 @@ const $=id=>document.getElementById(id);
 document.addEventListener("error",event=>{
   const img=event.target;
   if(!(img instanceof HTMLImageElement))return;
+  if(img.classList.contains("message-corner-flower")){img.remove();return;}
   if(img.closest(".avatar,.contact-avatar-wrap,.sidebar-mini-contact,.stories-friend-avatar,.stories-self-avatar,.chat-avatar-decoration,.group-avatar,.message-avatar,.public-profile-avatar")){
     img.remove();
   }
@@ -231,6 +232,29 @@ const emailFor=name=>name.toLowerCase()==="dev"?"developer@bubblechat.app":`${na
 function threadId(a,b){return [a,b].sort().join("_")}
 function isGroup(){return activeChat?.kind==="group"}
 function colorOf(p){return p?.color1||p?.color||({Samaa:"#55cbd5",Tuqa:"#ed8fbd",Menna:"#a78be8"}[p?.username]||"#a78be8")}
+
+// Pick the message-corner artwork from the sender's first profile-name color.
+// Hue matching supports the eight profile palette colors even if the browser
+// stores a slightly different RGB value for the selected swatch.
+function messageDecorationColor(value){
+  const raw=String(value||"").trim();
+  const hex=raw.match(/^#?([0-9a-f]{6})$/i);
+  if(!hex)return "blue";
+  const n=parseInt(hex[1],16),r=((n>>16)&255)/255,g=((n>>8)&255)/255,b=(n&255)/255;
+  const max=Math.max(r,g,b),min=Math.min(r,g,b),delta=max-min;
+  if(delta<0.12)return "blue";
+  let h=0;
+  if(delta){if(max===r)h=60*(((g-b)/delta)%6);else if(max===g)h=60*((b-r)/delta+2);else h=60*((r-g)/delta+4);}
+  if(h<0)h+=360;
+  const palette=[
+    [0,"rose-red"],[28,"orange"],[88,"lime-green"],[164,"turquoise"],
+    [188,"cyan"],[222,"blue"],[265,"purple"],[315,"magenta"]
+  ];
+  let best=palette[0],distance=999;
+  for(const item of palette){const d=Math.abs(h-item[0]);const circular=Math.min(d,360-d);if(circular<distance){distance=circular;best=item;}}
+  return best[1];
+}
+function messageDecorationUrls(color){const key=messageDecorationColor(color);return {topLeft:`./MD/${key}1.png`,bottomRight:`./MD/${key}2.png`};}
 function snowballProfile(){return {id:"snowball-bot",username:"snowball",displayName:"SnowBall 🎀",photoURL:"./snowball-avatar.png",decoration:"14",color1:"#ffffff",color2:"#ffffff",color:"#ffffff",bio:"اسمي سنو بول إن شاء الله تنبسطوا معايا، أنا غبية 🙊",statusText:"متصل الآن",presenceState:"online",isOnline:true};}
 function profileGradient(p){return `linear-gradient(120deg,${p?.color1||p?.color||colorOf(p)},${p?.color2||p?.color1||p?.color||colorOf(p)})`}
 function avatarGradient(p){return "linear-gradient(135deg,#5865f2,#eb459e)"}
@@ -571,7 +595,7 @@ if (loginBtn) {
 
 
 // Community inbox, Question of the Day, and message decorations.
-let stopInboxMessages=null,stopInboxUnread=null,stopDailyQuestion=null,stopDailyAnswers=null;
+let stopInboxMessages=null,stopInboxUnread=null;
 let selectedMessageDecoration="";
 function updateDecorationButton(){
   const btn=$("sendBtn");if(btn)btn.dataset.decoration=selectedMessageDecoration||"";
@@ -635,49 +659,26 @@ function startMemberInbox(){
   watchStoriesUnread();
   if(stopInboxMessages)stopInboxMessages();
   const list=$("notificationsContent");if(!list||!currentUser)return;
-  // Keep the question listener independent from the inbox-message listener so a
-  // missing/empty broadcast collection can never hide Question of the Day.
-  if(!$("developerBroadcastList"))list.innerHTML=`<div id="developerBroadcastList"></div><div id="dailyQuestionMember"></div>`;
+  if(!$("developerBroadcastList"))list.innerHTML=`<div id="developerBroadcastList"></div>`;
   stopInboxMessages=onSnapshot(query(collection(db,"developerBroadcasts"),orderBy("createdAt","desc"),limit(30)),snap=>{
     renderInboxMessages(snap.docs.map(d=>({id:d.id,...d.data()})));
   },err=>{console.warn("Inbox listener:",err);const target=$("developerBroadcastList");if(target)target.innerHTML=`<p class="inbox-empty">${isEnglishUi()?"Unable to load inbox.":"تعذر تحميل البريد."}</p>`;});
-  loadCurrentDailyQuestion();
 }
 const inboxReplyStops=new Map();
 function renderInboxMessages(items){
   const list=$("notificationsContent");if(!list)return;
   const en=isEnglishUi();
   let target=$("developerBroadcastList");
-  if(!target){list.innerHTML=`<div id="developerBroadcastList"></div><div id="dailyQuestionMember"></div>`;target=$("developerBroadcastList");}
+  if(!target){list.innerHTML=`<div id="developerBroadcastList"></div>`;target=$("developerBroadcastList");}
   const newest=[...items].sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0))[0];
   target.dataset.sortTime=String(newest?.createdAt?.toMillis?.()||0);
   const ordered=[...items].sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
   const categories=[...new Set(ordered.map(m=>m.category||"عام"))];
-  target.innerHTML=categories.map(category=>{const group=ordered.filter(m=>(m.category||"عام")===category);return group.map((m,index)=>{const date=m.createdAt?.toDate?.();const dateLabel=date?date.toLocaleString(en?"en-US":"ar-EG",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}):timeOf(m.createdAt);const media=m.mediaUrl?(m.mediaType==="video"?`<video class="inbox-attachment" src="${$safe(m.mediaUrl)}" controls playsinline preload="metadata"></video>`:`<img class="inbox-attachment" src="${$safe(m.mediaUrl)}" alt="مرفق البريد" loading="lazy">`):"";const poll=Array.isArray(m.choices)&&m.choices.length?`<div class="inbox-poll" data-poll="${$safe(m.id)}"><div class="inbox-poll-options">${m.choices.map((choice,i)=>`<label><input type="radio" name="poll-${$safe(m.id)}" value="${i}"><span>${$safe(choice)}</span></label>`).join("")}</div><button type="button" class="inbox-poll-submit" data-vote="${$safe(m.id)}">${en?"Confirm choice":"تأكيد الاختيار"}</button><small class="inbox-poll-state">${en?"Choose one option only.":"اختار إجابة واحدة بس."}</small></div>`:"";return `<article class="inbox-message ${index>0?'inbox-message-collapsed':''}" data-inbox-message="${$safe(m.id)}" data-inbox-category="${$safe(category)}"><button type="button" class="inbox-collapse-toggle" aria-expanded="${index===0?'true':'false'}"><span>${$safe(m.title||(en?"Inbox message":"رسالة بريد"))}</span><small>${dateLabel}</small><b aria-hidden="true">⌄</b></button><div class="inbox-message-content"><small class="inbox-date">${dateLabel}</small><h3>${$safe(m.title||(en?"Inbox message":"رسالة بريد"))}</h3><p>${$safe(m.body||"")}</p>${media}${poll}</div></article>`}).join("")}).join("")||`<p class="inbox-empty">${en?"No inbox messages yet.":"لا توجد رسائل في البريد حتى الآن."}</p>`;
+  target.innerHTML=categories.map(category=>{const group=ordered.filter(m=>(m.category||"عام")===category);return `<section class="inbox-category"><h3 class="inbox-category-title">${$safe(category)}</h3>`+group.map((m,index)=>{const date=m.createdAt?.toDate?.();const dateLabel=date?date.toLocaleString(en?"en-US":"ar-EG",{year:"numeric",month:"long",day:"numeric",hour:"2-digit",minute:"2-digit"}):timeOf(m.createdAt);const media=m.mediaUrl?(m.mediaType==="video"?`<video class="inbox-attachment" src="${$safe(m.mediaUrl)}" controls playsinline preload="metadata"></video>`:`<img class="inbox-attachment" src="${$safe(m.mediaUrl)}" alt="مرفق البريد" loading="lazy">`):"";const poll=Array.isArray(m.choices)&&m.choices.length?`<div class="inbox-poll" data-poll="${$safe(m.id)}"><div class="inbox-poll-options">${m.choices.map((choice,i)=>`<label><input type="radio" name="poll-${$safe(m.id)}" value="${i}"><span>${$safe(choice)}</span></label>`).join("")}</div><button type="button" class="inbox-poll-submit" data-vote="${$safe(m.id)}">${en?"Confirm choice":"تأكيد الاختيار"}</button><small class="inbox-poll-state">${en?"Choose one option only.":"اختار إجابة واحدة بس."}</small></div>`:"";return `<article class="inbox-message ${index>0?'inbox-message-collapsed':''}" data-inbox-message="${$safe(m.id)}" data-inbox-category="${$safe(category)}"><button type="button" class="inbox-collapse-toggle" aria-expanded="${index===0?'true':'false'}"><span>${$safe(m.title||(en?"Inbox message":"رسالة بريد"))}</span><small>${dateLabel}</small><b aria-hidden="true">⌄</b></button><div class="inbox-message-content"><small class="inbox-date">${dateLabel}</small><h3>${$safe(m.title||(en?"Inbox message":"رسالة بريد"))}</h3><p>${$safe(m.body||"")}</p>${media}${poll}</div></article>`}).join("")+`</section>`}).join("")||`<p class="inbox-empty">${en?"No inbox messages yet.":"لا توجد رسائل في البريد حتى الآن."}</p>`;
   target.querySelectorAll(".inbox-collapse-toggle").forEach(btn=>btn.addEventListener("click",()=>{const card=btn.closest(".inbox-message");card.classList.toggle("inbox-message-collapsed");btn.setAttribute("aria-expanded",String(!card.classList.contains("inbox-message-collapsed")));}));
 
   target.querySelectorAll('[data-vote]').forEach(btn=>{const messageId=btn.dataset.vote,wrap=btn.closest('[data-poll]');const voteRef=doc(db,"developerBroadcasts",messageId,"votes",currentUser.uid);getDoc(voteRef).then(v=>{const state=wrap.querySelector('.inbox-poll-state');if(v.exists()){wrap.querySelectorAll('input').forEach(input=>{input.disabled=true;input.checked=Number(input.value)===v.data().choiceIndex;});btn.disabled=true;state.textContent=en?"Your choice has been recorded.":"تم تسجيل اختيارك ومش هتقدر تصوّت تاني.";}}).catch(console.warn);btn.onclick=async()=>{const selected=wrap.querySelector('input:checked');const state=wrap.querySelector('.inbox-poll-state');if(!selected){state.textContent=en?"Choose one option first.":"اختار إجابة الأول.";return;}btn.disabled=true;try{await setDoc(voteRef,{uid:currentUser.uid,choiceIndex:Number(selected.value),choice:items.find(x=>x.id===messageId).choices[Number(selected.value)],createdAt:serverTimestamp()});wrap.querySelectorAll('input').forEach(input=>input.disabled=true);state.textContent=en?"Your choice has been recorded.":"تم تسجيل اختيارك ومش هتقدر تصوّت تاني.";}catch(err){console.error(err);state.textContent=en?"You have already voted or the vote failed.":"إما إنك صوّت قبل كده أو حصلت مشكلة.";btn.disabled=false;}};});
-  sortInboxSections();
 }
-function sortInboxSections(){
-  const list=$("notificationsContent");if(!list)return;
-  const sections=[$("developerBroadcastList"),$("dailyQuestionMember")].filter(Boolean);
-  sections.sort((a,b)=>(Number(b.dataset.sortTime)||0)-(Number(a.dataset.sortTime)||0));
-  sections.forEach(section=>list.appendChild(section));
-}
-function loadCurrentDailyQuestion(){
-  if(stopDailyQuestion)stopDailyQuestion();
-  stopDailyQuestion=onSnapshot(query(collection(db,"dailyQuestions"),orderBy("createdAt","desc"),limit(1)),snap=>{
-    const list=$("notificationsContent");if(!list)return;
-    let host=$("dailyQuestionMember");
-    if(!host){host=document.createElement("div");host.id="dailyQuestionMember";list.append(host);}
-    const q=snap.docs[0];if(!q){host.innerHTML="";host.dataset.sortTime="0";sortInboxSections();return;}
-    host.dataset.sortTime=String(q.data().createdAt?.toMillis?.()||0);
-    sortInboxSections();
-    renderMemberQuestion({id:q.id,...q.data()});
-  },e=>{console.warn("Question listener:",e);const list=$("notificationsContent");if(list){let host=$("dailyQuestionMember");if(!host){host=document.createElement("div");host.id="dailyQuestionMember";list.append(host);}host.innerHTML=`<p class="inbox-empty">${isEnglishUi()?"Could not load today's question.":"تعذر تحميل سؤال اليوم."}</p>`;}});
-}
-
 function normalizeDailyAnswerText(value){
   return String(value||"").toLocaleLowerCase("ar")
     .replace(/[\u064B-\u065F\u0670\u0640]/g,"")
@@ -714,23 +715,6 @@ function dailyAnswerMatchesKeywords(answer,keywords){
   });
 }
 
-async function renderMemberQuestion(q){
-  let host=$("dailyQuestionMember");if(!host){host=document.createElement("section");host.id="dailyQuestionMember";host.className="daily-question-card";$("notificationsContent")?.append(host);}
-  host.className="daily-question-card";
-  const en=isEnglishUi();
-  let existing="",alreadyAnswered=false;
-  try{const mine=await getDoc(doc(db,"dailyQuestions",q.id,"answers",currentUser.uid));alreadyAnswered=mine.exists();existing=alreadyAnswered?mine.data().answer||"":"";}catch(e){console.warn(e);}
-  // Guard against an older async profile read overwriting a newer question.
-  if(!$("dailyQuestionMember")||$("dailyQuestionMember").dataset.questionId===q.id)return;
-  host.dataset.questionId=q.id;
-  host.innerHTML=`<div class="daily-kicker">✦ ${en?"QUESTION OF THE DAY":"سؤال اليوم"}</div><h3>${$safe(q.question||"")}</h3><form id="dailyAnswerForm"><textarea id="dailyAnswerInput" maxlength="1000" rows="3" placeholder="${en?"Write your answer...":"اكتب إجابتك..."}" ${alreadyAnswered?"disabled":""}>${$safe(existing)}</textarea><button type="submit" ${alreadyAnswered?"disabled":""}>${alreadyAnswered?(en?"Already answered":"تمت الإجابة"):en?"Reply":"الرد"}</button></form>${alreadyAnswered?`<small class="daily-locked-note">${en?"You can answer only once.":"مسموح بإجابة واحدة بس."}</small>`:""}<div class="daily-answers" id="dailyAnswers"></div>`;
-  $("dailyAnswerForm").addEventListener("submit",async e=>{e.preventDefault();const answer=$("dailyAnswerInput").value.trim();if(!answer||alreadyAnswered)return;try{const answerRef=doc(db,"dailyQuestions",q.id,"answers",currentUser.uid);const keywords=(Array.isArray(q.keywords)?q.keywords:String(q.keyword||"").split(/[\n,،]+/)).map(x=>String(x).trim()).filter(Boolean);const matched=dailyAnswerMatchesKeywords(answer,keywords);await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile.displayName||currentProfile.username,answer,developerReaction:matched?"star":"wrong",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});alreadyAnswered=true;$("dailyAnswerInput").disabled=true;$("dailyAnswerForm").querySelector("button").disabled=true;toast(en?"Answer saved ♡":"تم حفظ إجابتك ♡");}catch(err){console.error(err);toast(en?"You may have already answered.":"مسموح بإجابة واحدة، أو حصلت مشكلة في الحفظ.");}});
-  if(stopDailyAnswers)stopDailyAnswers();
-  stopDailyAnswers=onSnapshot(query(collection(db,"dailyQuestions",q.id,"answers"),orderBy("createdAt","asc")),snap=>{
-    const target=$("dailyAnswers");if(!target)return;
-    target.innerHTML=snap.docs.map(d=>{const a=d.data();const reaction=a.developerReaction==="star"?"⭐":a.developerReaction==="wrong"?"🙊":"";return `<article class="daily-answer"><b>${$safe(a.displayName||(en?"Member":"عضو"))}</b><p>${$safe(a.answer||"")}</p>${reaction?`<span class="answer-reaction">${reaction}</span>`:""}</article>`}).join("")||`<small>${en?"Be the first to answer.":"كن أول من يجيب."}</small>`;
-  },e=>console.warn(e));
-}
 function setupDeveloperCommunity(){
   if($("devPublishQuestion")?.dataset.bound)return;
   const publish=$("devPublishQuestion");if(!publish)return;
@@ -940,8 +924,6 @@ onAuthStateChanged(developerAuth,async user=>{
 
 onAuthStateChanged(auth,async user=>{
   if(stopInboxMessages){stopInboxMessages();stopInboxMessages=null;}
-  if(stopDailyQuestion){stopDailyQuestion();stopDailyQuestion=null;}
-  if(stopDailyAnswers){stopDailyAnswers();stopDailyAnswers=null;}
   chatOpenVersion++;
   if(stopMessages){stopMessages();stopMessages=null}
   if(stopPinnedMessages){stopPinnedMessages();stopPinnedMessages=null}
@@ -1787,7 +1769,15 @@ function messageNode(m){
   const senderInitial=(displaySenderName||sender.displayName||sender.username||'♡').slice(0,1);
   const avatar=document.createElement('div');avatar.className='avatar message-avatar';avatar.style.setProperty('--user-color',senderColor);avatar.style.backgroundImage=avatarGradient(sender);
   avatar.innerHTML=(senderPhoto?`<img src="${$safe(senderPhoto)}" alt="">`:$safe(senderInitial))+((isBotMessage||sender.decoration)?`<span class="chat-avatar-decoration"><img src="${decorationUrl(isBotMessage?botProfile.decoration:sender.decoration)}" alt=""></span>`:"");
-  const reply=m.replyTo?`<button class="reply-quote" type="button" data-jump="${$safe(m.replyTo.id||'')}" ${m.replyTo.id?'':'disabled'}><b>${$safe(m.replyTo.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${m.replyTo.decoration==="envelope"&&!m.replyTo.envelopeOpened?'رسالة لك 💌':(m.replyTo.imageUrl||m.replyTo.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':m.replyTo.mediaType==="video"?'🎬 فيديو':m.replyTo.sticker?'<img class="reply-sticker-thumb" src="'+$safe(m.replyTo.sticker)+'" alt="ملصق">':renderMessageTextMarkup(m.replyTo.text||"رسالة")}</span></button>`:'';
+  // Some older/mention-containing reply snapshots may have an empty text field.
+  // Recover the original text from the messages already loaded in this thread so
+  // the quoted header never loses the original mention or message body.
+  const replyOriginal=m.replyTo?.id?activeMessagesCache.find(item=>item.id===m.replyTo.id):null;
+  const replyData=m.replyTo?{...m.replyTo,
+    senderName:m.replyTo.senderName||replyOriginal?.senderName||"صديق",
+    text:(typeof m.replyTo.text==="string"&&m.replyTo.text.length)?m.replyTo.text:(replyOriginal?.text||"")
+  }:null;
+  const reply=replyData?`<button class="reply-quote" type="button" data-jump="${$safe(replyData.id||'')}" ${replyData.id?'':'disabled'}><b>${$safe(replyData.senderName)}</b><span dir="auto" style="unicode-bidi:plaintext;text-align:start">${replyData.decoration==="envelope"&&!replyData.envelopeOpened?'رسالة لك 💌':(replyData.imageUrl||replyData.mediaType==="image")?'<span class="reply-media-label">📷 صورة</span>':replyData.mediaType==="video"?'🎬 فيديو':replyData.sticker?'<img class="reply-sticker-thumb" src="'+$safe(replyData.sticker)+'" alt="ملصق">':$safe(replyData.text||"رسالة")}</span></button>`:'';
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
@@ -1807,7 +1797,14 @@ function messageNode(m){
   const decorated=m.decoration==="envelope"?(envelopeIsOpened(m)?`<div class="envelope-opened-content">${content}</div>`:`<div class="envelope-wrap"><button class="message-envelope" type="button" aria-label="${isEnglishUi()?"Open message":"افتح الرسالة"}"><span class="envelope-art" aria-hidden="true"><i></i><em class="envelope-ribbon"></em><em class="envelope-bow"></em></span><b>${isEnglishUi()?"A letter for you":"رسالة لك"}</b></button><div class="envelope-hidden-content message-decor-content hidden">${content}</div></div>`):m.decoration?`<div class="message-decorated decor-${$safe(m.decoration)}"><span class="message-decor-art" aria-hidden="true"></span><span class="message-decor-emoji" aria-hidden="true"></span><div class="message-decor-content">${content}</div></div>`:content;
   const liveXo=activeGroupMeta.snowballGame?.type==="xo"&&Number(activeGroupMeta.snowballGame.expiresAt||0)>Date.now();
   const snowballGameMarkup=m.botGame?.type==="xo"&&liveXo?`<div class="snowball-xo-board" data-xo-turn="${$safe(m.botGame.turn||'')}">${(m.botGame.board||[]).map((cell,index)=>`<button type="button" data-xo-cell="${index}" ${cell||m.botGame.turn!==currentUser.uid?'disabled':''}>${$safe(cell||'')}</button>`).join('')}</div>`:'';
-  el.innerHTML=`<img class="message-corner-flower c1" src="./c1.png" alt="" aria-hidden="true"><img class="message-corner-flower c2" src="./c2.png" alt="" aria-hidden="true">${!mine?`<small class="sender-name">${nameMarkup(displaySenderName||'صديق',sender.id?sender:{color1:senderColor,color2:senderColor})}</small>`:''}${m.pinned?'<div class="pin-mark">📌 مثبتة</div>':''}${m.forwarded?'<div class="forwarded-label">➦ رسالة معاد توجيهها!</div>':''}${storyReply}${reply}${decorated}${snowballGameMarkup}<div class="message-meta"><time>${timeOf(m.createdAt)}</time>${m.edited?'<span>تم التعديل</span>':''}${mine?messageReceiptMarkup(m):''}</div><div class="reaction-list">${reactions}</div>`;
+  const messageDecorations=isBotMessage
+    ? (m.senderId==='snowball-bot'
+        ? {topLeft:'./MD/snow1.png',bottomRight:'./MD/snow2.png'}
+        : m.senderId==='neru-bot'
+          ? {topLeft:'./MD/neru1.png',bottomRight:'./MD/neru2.png'}
+          : messageDecorationUrls(senderColor))
+    : messageDecorationUrls(senderColor);
+  el.innerHTML=`<img class="message-corner-flower c1" src="${messageDecorations.topLeft}" alt="" aria-hidden="true" loading="lazy" decoding="async"><img class="message-corner-flower c2" src="${messageDecorations.bottomRight}" alt="" aria-hidden="true" loading="lazy" decoding="async">${!mine?`<small class="sender-name">${nameMarkup(displaySenderName||'صديق',sender.id?sender:{color1:senderColor,color2:senderColor})}</small>`:''}${m.pinned?'<div class="pin-mark">📌 مثبتة</div>':''}${m.forwarded?'<div class="forwarded-label">➦ رسالة معاد توجيهها!</div>':''}${storyReply}${reply}${decorated}${snowballGameMarkup}<div class="message-meta"><time>${timeOf(m.createdAt)}</time>${m.edited?'<span>تم التعديل</span>':''}${mine?messageReceiptMarkup(m):''}</div><div class="reaction-list">${reactions}</div>`;
   const row=document.createElement('div');row.className=`message-row ${mine?'mine':'theirs'}`;row.append(avatar,el);
   row.querySelectorAll('[data-mention-uid]').forEach(button=>button.addEventListener('click',()=>{const profile=userProfiles.get(button.dataset.mentionUid);if(profile)openPublicProfile(profile);}));
   row.querySelectorAll('[data-bot-profile]').forEach(button=>button.addEventListener('click',()=>openPublicProfile(button.dataset.botProfile==='neru'?neruProfile():snowballProfile())));
@@ -1897,7 +1894,7 @@ function showMessageDeleteConfirm(m,canDeleteAll,en){
  return new Promise(resolve=>{const finish=v=>{modal.classList.remove('is-visible');setTimeout(()=>modal.classList.add('hidden'),180);modal.removeEventListener('click',outside);document.removeEventListener('keydown',esc);resolve(v)};const cancel=()=>finish(null),yes=()=>finish(canDeleteAll&&$('deleteForAllCheck')?.checked?'all':'me'),outside=e=>{if(e.target===modal)cancel()},esc=e=>{if(e.key==='Escape')cancel()};$('elegantConfirmCancel').onclick=cancel;$('elegantConfirmDelete').onclick=yes;modal.addEventListener('click',outside);document.addEventListener('keydown',esc);});
 }
 async function handleMessageAction(action,m,el){
-  if(action==='reply'){replyTarget=m;editingId=null;const replyLabel=m.decoration==='envelope'&&!m.envelopeOpened?'رسالة لك 💌':((m.imageUrl||m.mediaType==='image')?'📷 صورة':m.mediaType==='video'?'🎬 فيديو':m.sticker?'ملصق':renderMessageTextMarkup(String(m.text||'رسالة').slice(0,90)));$('replyText').innerHTML=`رد على ${$safe(m.senderName||'')} : ${replyLabel}`;$('replyPreview').classList.remove('hidden');$('messageInput').focus()}
+  if(action==='reply'){replyTarget=m;editingId=null;$('replyText').textContent=`رد على ${m.senderName}: ${m.decoration==='envelope'&&!m.envelopeOpened?'رسالة لك 💌':((m.imageUrl||m.mediaType==='image')?'📷 صورة':m.mediaType==='video'?'🎬 فيديو':m.sticker?'ملصق':m.text||'رسالة').slice(0,90)}`;$('replyPreview').classList.remove('hidden');$('messageInput').focus()}
   if(action==='edit'){if(m.senderId!==currentUser.uid)return;editingId=m.id;replyTarget=null;$('messageInput').value=m.text||'';$('messageInput').focus();toast('عدّل الرسالة ثم اضغط إرسال')}
   if(action==='pin'){try{await updateDoc(doc(db,'threads',activeThreadId(),'messages',m.id),{pinned:!m.pinned,pinnedAt:!m.pinned?serverTimestamp():null});toast(m.pinned?'تم إلغاء التثبيت':'تم تثبيت الرسالة')}catch(error){console.error('Pin message failed:',error);toast('تعذر تغيير تثبيت الرسالة')}}
   if(action==='delete-choice'){const canDeleteAll=m.senderId===currentUser.uid||((m.senderId==='snowball-bot'||m.senderId==='neru-bot')&&isCurrentGroupAdmin());const choice=await showMessageDeleteConfirm(m,canDeleteAll,isEnglishUi());if(choice==='all'&&canDeleteAll)action='delete-all';else if(choice==='me')action='delete-me';else return;}

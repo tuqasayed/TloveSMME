@@ -6772,10 +6772,12 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
 .message-row .message > .message-corner-flower.c1 {
   top: -10px;
   left: -10px;
+  right: auto;
 }
 .message-row .message > .message-corner-flower.c2 {
   right: -10px;
   bottom: -10px;
+  left: auto;
 }
 .message-row .message > *:not(.message-corner-flower) {
   position: relative;
@@ -6807,8 +6809,8 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
     width: 44px;
     height: 44px;
   }
-  .message-row .message > .message-corner-flower.c1 { top: -8px; left: -8px; }
-  .message-row .message > .message-corner-flower.c2 { right: -8px; bottom: -8px; }
+  .message-row .message > .message-corner-flower.c1 { top: -8px; left: -8px; right: auto; }
+  .message-row .message > .message-corner-flower.c2 { right: -8px; bottom: -8px; left: auto; }
 }
 
 
@@ -6882,63 +6884,4 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
 }
 .group-member-row.group-member-profile-target:active { transform: scale(.995); }
 
-
-/* Stable modal close control: keep the X clear of banners and profile artwork. */
-.modal-card > .modal-close,
-.modal-card .modal-close {
-  position: absolute !important;
-  inset-block-start: 14px !important;
-  inset-inline-end: 14px !important;
-  inset-inline-start: auto !important;
-  z-index: 20 !important;
-  width: 38px !important;
-  height: 38px !important;
-  min-width: 38px !important;
-  min-height: 38px !important;
-  display: grid !important;
-  place-items: center !important;
-  border-radius: 50% !important;
-  background: rgba(18,16,24,.72) !important;
-  line-height: 1 !important;
-  padding: 0 !important;
-  box-shadow: 0 2px 12px rgba(0,0,0,.22);
-}
-.modal-card > .modal-close:hover,
-.modal-card .modal-close:hover { background: rgba(70,52,82,.9) !important; }
-
-/* Reply composer header must never collapse while the message list is swiped. */
-#replyPreview.reply-preview {
-  flex: 0 0 auto !important;
-  min-height: 48px !important;
-  height: auto !important;
-  max-height: 76px !important;
-  align-items: center !important;
-  overflow: hidden !important;
-  flex-wrap: nowrap !important;
-  transform: none !important;
-  contain: layout paint !important;
-}
-#replyPreview #replyText {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  min-height: 1.35em !important;
-  font-size: 13px !important;
-  line-height: 1.35 !important;
-}
-#replyPreview #cancelReply {
-  flex: 0 0 30px !important;
-  width: 30px !important;
-  min-width: 30px !important;
-  height: 30px !important;
-  min-height: 30px !important;
-}
-#replyPreview .inline-custom-emoji,
-.message .reply-quote .inline-custom-emoji {
-  display: inline-block;
-  width: 1.35em;
-  height: 1.35em;
-  max-width: 1.35em;
-  max-height: 1.35em;
-  object-fit: contain;
-  vertical-align: -0.28em;
-}
+.inbox-category{display:grid;gap:9px}.inbox-category-title{margin:10px 4px 0;font-size:13px;font-weight:850;color:var(--muted,#a6a0b2);letter-spacing:.02em}.inbox-category:first-child .inbox-category-title{margin-top:0}

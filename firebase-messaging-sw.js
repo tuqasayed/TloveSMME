@@ -13,6 +13,27 @@ const COALESCE_KEY = 'recent-notification-batch';
 self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
+// Cache the 16 optional message-corner PNGs persistently. Cache-first means
+// each selected image is downloaded once per browser, then reused on later visits.
+const MESSAGE_DECOR_CACHE = 'bubble-chat-message-decorations-v2';
+const MESSAGE_DECOR_PATH = /\/MD\/(?:cyan|magenta|lime-green|purple|orange|turquoise|rose-red|blue)[12]\.png$|\/MD\/(?:snow|neru)[12]\.png$/i;
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !MESSAGE_DECOR_PATH.test(url.pathname)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(MESSAGE_DECOR_CACHE);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    const response = await fetch(request);
+    if (response && (response.ok || response.type === 'opaque')) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  })());
+});
+
 function openStateDb() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);

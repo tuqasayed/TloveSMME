@@ -482,6 +482,25 @@ async function enablePushNotifications(){
   toast(uiText("تم تفعيل الإشعارات على هذا الجهاز ♡","Notifications enabled on this device ♡"));
 }
 
+async function registerAndroidWebViewToken(user){
+  try{
+    const token=window.BubbleNative?.getFcmToken?.();
+    if(!token)return;
+
+    const tokenRef=doc(db,"users",user.uid,"fcmTokens",token);
+    const existing=await getDoc(tokenRef);
+
+    if(!existing.exists()||existing.data()?.platform!=="android"){
+      await setDoc(tokenRef,{
+        token,
+        platform:"android",
+        updatedAt:serverTimestamp()
+      });
+    }
+  }catch(error){
+    console.warn("Android FCM token registration failed:",error);
+  }
+}
 
 async function notifyRecipients(threadIdValue,messageIdValue){
   try{
@@ -1004,6 +1023,7 @@ onAuthStateChanged(auth,async user=>{
     const s=await withTimeout(getDoc(doc(db,"users",user.uid)),12000,"تأخر تحميل ملف الحساب");
     if(!s.exists()){await signOut(auth);return showLogin("اسم المستخدم أو كلمة المرور غير صحيحة.")}
     currentProfile={id:user.uid,...s.data()};
+    registerAndroidWebViewToken(user);
     currentProfile.displayName ||= currentProfile.username;
     if(selectedAuthMode!=="user") return;
     // A missing/inaccessible maintenance document must not prevent normal sign-in.

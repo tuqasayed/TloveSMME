@@ -491,9 +491,14 @@ const androidTokenRegistrationsInFlight=new Set();
 async function registerAndroidWebViewToken(user){
   if(!user?.uid)return;
 
+  // This file also runs in ordinary browsers. Do not start a retry loop there;
+  // retry only when the Android app has injected its native JavaScript bridge.
+  const nativeBridge=window.BubbleNative;
+  if(!nativeBridge||typeof nativeBridge.getFcmToken!=="function")return;
+
   let token="";
   try{
-    token=String(window.BubbleNative?.getFcmToken?.()||"").trim();
+    token=String(nativeBridge.getFcmToken()||"").trim();
   }catch(error){
     console.warn("Could not read the native Android FCM token:",error);
   }

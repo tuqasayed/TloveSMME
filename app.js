@@ -482,14 +482,43 @@ async function enablePushNotifications(){
   toast(uiText("تم تفعيل الإشعارات على هذا الجهاز ♡","Notifications enabled on this device ♡"));
 }
 
-async function registerAndroidWebViewToken(user){
-  try{
-    const token=window.BubbleNative?.getFcmToken?.();
-    if(!token)return;
+// Android WebView FCM registration.
+// The native app may finish retrieving/saving its token after Firebase Auth
+// has already completed, so retry briefly instead of silently missing it.
+let androidTokenRetryTimer=null;
+const androidTokenRegistrationsInFlight=new Set();
 
+async function registerAndroidWebViewToken(user){
+  if(!user?.uid)return;
+
+  let token="";
+  try{
+    token=String(window.BubbleNative?.getFcmToken?.()||"").trim();
+  }catch(error){
+    console.warn("Could not read the native Android FCM token:",error);
+  }
+
+  if(!token){
+    if(!androidTokenRetryTimer){
+      const uid=user.uid;
+      androidTokenRetryTimer=setTimeout(()=>{
+        androidTokenRetryTimer=null;
+        if(currentUser?.uid===uid)registerAndroidWebViewToken(currentUser);
+      },1500);
+    }
+    return;
+  }
+
+  const registrationKey=`${user.uid}:${token}`;
+  if(androidTokenRegistrationsInFlight.has(registrationKey))return;
+  androidTokenRegistrationsInFlight.add(registrationKey);
+
+  try{
     const tokenRef=doc(db,"users",user.uid,"fcmTokens",token);
     const existing=await getDoc(tokenRef);
 
+    // Keep an already registered Android token untouched. Update older or
+    // differently labelled records to the platform value used by this app.
     if(!existing.exists()||existing.data()?.platform!=="android"){
       await setDoc(tokenRef,{
         token,
@@ -499,8 +528,16 @@ async function registerAndroidWebViewToken(user){
     }
   }catch(error){
     console.warn("Android FCM token registration failed:",error);
+  }finally{
+    androidTokenRegistrationsInFlight.delete(registrationKey);
   }
 }
+
+// The native app can dispatch this when its token becomes available. The
+// short retry above remains as a fallback for builds that do not dispatch it.
+window.addEventListener("bubble-native-fcm-token-ready",()=>{
+  if(currentUser)registerAndroidWebViewToken(currentUser);
+});
 
 async function notifyRecipients(threadIdValue,messageIdValue){
   try{

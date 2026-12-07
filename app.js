@@ -515,17 +515,16 @@ async function registerAndroidWebViewToken(user){
 
   try{
     const tokenRef=doc(db,"users",user.uid,"fcmTokens",token);
-    const existing=await getDoc(tokenRef);
 
-    // Keep an already registered Android token untouched. Update older or
-    // differently labelled records to the platform value used by this app.
-    if(!existing.exists()||existing.data()?.platform!=="android"){
-      await setDoc(tokenRef,{
-        token,
-        platform:"android",
-        updatedAt:serverTimestamp()
-      });
-    }
+    // Token documents intentionally disallow reads in Firestore rules.
+    // Write directly (merge) so registration does not fail on a forbidden getDoc.
+    await setDoc(tokenRef,{
+      token,
+      platform:"android",
+      updatedAt:serverTimestamp()
+    },{merge:true});
+
+    console.info("Android FCM token registered successfully.");
   }catch(error){
     console.warn("Android FCM token registration failed:",error);
   }finally{

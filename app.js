@@ -2921,8 +2921,19 @@ function applyTheme(mode){
   const toggle = $("themeToggle");
   const labels={light:"🌙 الوضع الليلي",dark:"⚫ وضع AMOLED",amoled:"☀️ الوضع الفاتح"};
   if(toggle){toggle.textContent=labels[mode]||labels.light;toggle.title="تغيير المظهر";toggle.setAttribute("aria-label",toggle.title);}
+  const themeColor=mode==="amoled"?"#000000":mode==="dark"?"#11121a":"#f7f5ff";
   const meta=document.querySelector('meta[name="theme-color"]');
-  if(meta)meta.content=mode==="amoled"?"#000000":mode==="dark"?"#11121a":"#f7f5ff";
+  if(meta)meta.content=themeColor;
+
+  // Sync Android's bottom navigation bar with the active Bubble Chat theme.
+  // This remains harmless in ordinary browsers where BubbleNative is unavailable.
+  try {
+    if (window.BubbleNative && typeof window.BubbleNative.setNavigationBar === "function") {
+      window.BubbleNative.setNavigationBar(themeColor, mode === "light");
+    }
+  } catch (error) {
+    console.warn("Native navigation bar sync unavailable:", error);
+  }
 }
 applyTheme(localStorage.getItem(THEME_KEY)||"light");
 $("themeToggle")?.addEventListener("click",()=>{

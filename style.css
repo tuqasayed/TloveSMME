@@ -2004,13 +2004,6 @@ body.dark-mode .empty-state, body.dark-mode .active-chat {
 }
 
 
-/* Install action: keep it directly above the existing credits button. */
-.side-footer { display:flex; flex-direction:column; align-items:stretch; gap:8px; }
-.side-footer .install-app-btn { position:static; z-index:2; width:100%; min-height:42px; margin:0; padding:0 12px; display:flex; align-items:center; justify-content:center; gap:7px; border:1px solid #ffffffb8; border-radius:15px; color:#fff; font-weight:800; font-size:12px; background:linear-gradient(110deg,#42cbd7,#a995ed 58%,#ef9bc2); box-shadow:0 7px 20px #8172b34a, inset 0 1px 0 #ffffff80; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-.side-footer .install-app-btn:active { transform:scale(.98); }
-.side-footer .install-app-btn.hidden { display:none!important; }
-@media(max-width:700px) { .side-footer { gap:7px; } .side-footer .install-app-btn { min-height:39px; font-size:10px; padding:0 4px; } }
-
 
 /* Instagram-like long-press message actions and smooth swipe-to-reply. */
 .message-row { position:relative; }
@@ -4143,11 +4136,11 @@ body.dark-mode #messageForm.composer .composer-media-toggle span{background:#e2d
 /* Give the inbox control breathing room from adjacent sidebar actions. */
 #notificationsEntry{margin-top:13px!important;margin-bottom:18px!important;}
 
-/* Native-browser confirm() replacement for content deletion. */
-.elegant-confirm{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;padding:20px;background:rgba(8,7,15,.48);backdrop-filter:blur(7px);opacity:0;transition:opacity .18s ease;}
+/* Bubble Chat custom confirmation dialog. */
+.elegant-confirm{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;padding:20px;background:rgba(8,7,15,.58);opacity:0;transition:opacity .08s linear;}
 .elegant-confirm.is-visible{opacity:1;}
-.elegant-confirm-card{width:min(360px,calc(100vw - 40px));box-sizing:border-box;padding:23px 21px 18px;border:1px solid rgba(160,140,200,.22);border-radius:23px;background:var(--panel,#fff);color:var(--text,#292536);box-shadow:0 24px 80px #0004;text-align:center;transform:translateY(12px) scale(.97);transition:transform .2s cubic-bezier(.2,.8,.2,1);}
-.elegant-confirm.is-visible .elegant-confirm-card{transform:translateY(0) scale(1);}
+.elegant-confirm-card{width:min(360px,calc(100vw - 40px));box-sizing:border-box;padding:23px 21px 18px;border:1px solid rgba(160,140,200,.22);border-radius:23px;background:var(--panel,#fff);color:var(--text,#292536);box-shadow:0 12px 36px #0003;text-align:center;}
+
 .elegant-confirm-icon{width:48px;height:48px;margin:0 auto 12px;display:grid;place-items:center;border-radius:16px;background:rgba(238,79,112,.12);color:#e65b78;font-size:24px;font-weight:900;}
 .elegant-confirm-card h3{margin:0 0 8px;font-size:17px;font-weight:900;}
 .elegant-confirm-card p{margin:0 auto 20px;max-width:290px;font-size:13px;line-height:1.7;opacity:.72;}
@@ -6899,3 +6892,27 @@ body.amoled-mode #chatMentionMenu .mention-option{background:#080808!important;c
 body.dark-mode #memberDailyQuestion,body.amoled-mode #memberDailyQuestion{background:rgba(255,255,255,.045);border-color:rgba(180,190,230,.14)}
 body.dark-mode #memberDailyQuestion textarea,body.amoled-mode #memberDailyQuestion textarea{background:#101117;color:#f4f4fb;border-color:#343747}
 body.amoled-mode #memberDailyQuestion{background:#101014}
+
+/* Bubble Chat native-dialog replacements */
+.bubble-native-dialog{position:fixed;inset:0;z-index:100500;display:flex;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.68);opacity:0;transition:opacity .08s linear;}
+.bubble-native-dialog.hidden{display:none;}
+.bubble-native-dialog.is-visible{opacity:1;}
+.bubble-native-dialog-card{width:min(100%,440px);max-height:min(82dvh,680px);overflow:auto;padding:25px 22px 20px;border:1px solid var(--line,#e7ddec);border-radius:28px;background:var(--panel,#fff);color:var(--ink,#282331);box-shadow:0 12px 36px #0004;text-align:center;}
+
+.bubble-native-dialog-mark{width:48px;height:48px;margin:0 auto 10px;display:grid;place-items:center;border-radius:17px;background:linear-gradient(135deg,#e84bb8,#a78bfa);color:#fff;font-size:29px;box-shadow:0 7px 22px #d84ab544;}
+.bubble-native-dialog-card h3{margin:5px 0 10px;font-size:20px;color:var(--ink,#282331);}
+.bubble-native-dialog-card p{margin:0 0 18px;color:var(--muted,#777181);font-size:15px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;}
+.bubble-native-dialog-card textarea{display:block;width:100%;min-height:108px;resize:vertical;box-sizing:border-box;margin:12px 0 18px;padding:13px 14px;border:1px solid var(--line,#ddd);border-radius:15px;background:var(--field,#faf8fc);color:var(--ink,#282331);font:inherit;outline:none;}
+.bubble-native-dialog-card textarea:focus{border-color:#d64eb8;box-shadow:0 0 0 3px #d64eb822;}
+.bubble-native-dialog-actions{display:flex;gap:10px;justify-content:center;margin-top:18px;}
+.bubble-native-dialog-actions button{flex:1;min-height:46px;border-radius:15px;padding:10px 16px;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer;}
+.bubble-native-dialog-cancel{border:1px solid var(--line,#ddd);background:var(--field,#f4f1f7);color:var(--ink,#333);}
+.bubble-native-dialog-ok{border:0;background:linear-gradient(120deg,#e84bb8,#a78bfa);color:white;box-shadow:0 5px 16px #d64eb833;}
+body.dark-mode .bubble-native-dialog-card{background:#17151d;color:#f4eff8;border-color:#393242;}
+body.dark-mode .bubble-native-dialog-card h3{color:#f8f2fc;}
+body.dark-mode .bubble-native-dialog-card p{color:#c2bacb;}
+body.dark-mode .bubble-native-dialog-card textarea{background:#0e0d12;color:#fff;border-color:#393242;}
+body.amoled-mode .bubble-native-dialog-card{background:#000!important;color:#fff;border-color:#303030;}
+body.amoled-mode .bubble-native-dialog-card h3{color:#fff;}
+body.amoled-mode .bubble-native-dialog-card textarea{background:#080808;color:#fff;border-color:#303030;}
+@media(prefers-reduced-motion:reduce){.bubble-native-dialog,.bubble-native-dialog-card{transition:none!important;}}

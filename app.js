@@ -368,38 +368,6 @@ function toast(t){
   toast.timer=setTimeout(()=>el.classList.add("hidden"),3000);
 }
 
-let deferredInstallPrompt = null;
-const installAppBtn = $("installAppBtn");
-function isAppInstalled() {
-  return window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-}
-function refreshInstallButton() {
-  if (installAppBtn) installAppBtn.classList.toggle("hidden", isAppInstalled());
-}
-window.addEventListener("beforeinstallprompt", event => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  refreshInstallButton();
-});
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  refreshInstallButton();
-  toast("تم تثبيت Bubble Chat بنجاح ♡");
-});
-installAppBtn?.addEventListener("click", async () => {
-  if (isAppInstalled()) return refreshInstallButton();
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice?.outcome === "accepted") toast("جاري تثبيت Bubble Chat ♡");
-    deferredInstallPrompt = null;
-    return;
-  }
-  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  toast(isIOS ? 'لتثبيته: اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية».' : 'لو خيار التثبيت مش ظاهر تلقائيًا: افتح قائمة ⋮ في المتصفح ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».');
-});
-refreshInstallButton();
-
 if ("serviceWorker" in navigator) {
   const workerUrl = new URL("./firebase-messaging-sw.js", import.meta.url);
   const workerScope = new URL("./", import.meta.url).pathname;
@@ -762,6 +730,28 @@ function watchInboxUnread(){
     dot.classList.toggle("hidden",!hasUnread);
   },err=>console.warn("Inbox unread indicator:",err));
 }
+
+// Bubble Chat branded replacements for the browser's native prompt/confirm dialogs.
+function ensureBubbleDialog(){
+  let modal=$("bubbleNativeDialog");if(modal)return modal;
+  modal=document.createElement("div");modal.id="bubbleNativeDialog";modal.className="bubble-native-dialog hidden";
+  modal.innerHTML=`<section class="bubble-native-dialog-card" role="dialog" aria-modal="true" aria-labelledby="bubbleNativeDialogTitle"><div class="bubble-native-dialog-mark">♡</div><h3 id="bubbleNativeDialogTitle"></h3><p id="bubbleNativeDialogMessage"></p><textarea id="bubbleNativeDialogInput" class="hidden" rows="4"></textarea><div class="bubble-native-dialog-actions"><button type="button" class="bubble-native-dialog-cancel" id="bubbleNativeDialogCancel">إلغاء</button><button type="button" class="bubble-native-dialog-ok" id="bubbleNativeDialogOk">موافق</button></div></section>`;
+  document.body.append(modal);return modal;
+}
+function showBubbleDialog({title="تأكيد",message="",mode="confirm",value="",okText="موافق",cancelText="إلغاء"}={}){
+  const modal=ensureBubbleDialog(),input=$("bubbleNativeDialogInput"),ok=$("bubbleNativeDialogOk"),cancel=$("bubbleNativeDialogCancel");
+  $("bubbleNativeDialogTitle").textContent=title;$("bubbleNativeDialogMessage").textContent=message;
+  input.value=value;input.classList.toggle("hidden",mode!=="prompt");input.setAttribute("aria-label",title);
+  ok.textContent=okText;cancel.textContent=cancelText;cancel.classList.toggle("hidden",mode==="alert");
+  modal.classList.remove("hidden");modal.classList.add("is-visible");
+  return new Promise(resolve=>{let settled=false;const finish=result=>{if(settled)return;settled=true;modal.classList.remove("is-visible","is-open");modal.classList.add("hidden");ok.removeEventListener("click",yes);cancel.removeEventListener("click",no);modal.removeEventListener("click",outside);document.removeEventListener("keydown",keys);resolve(result);};
+    const yes=()=>finish(mode==="prompt"?input.value:true),no=()=>finish(mode==="prompt"?null:false),outside=e=>{if(e.target===modal)no();},keys=e=>{if(e.key==="Escape"){e.preventDefault();no();}else if(e.key==="Enter"&&mode!=="prompt"){e.preventDefault();yes();}else if(e.key==="Enter"&&mode==="prompt"&&!e.shiftKey){e.preventDefault();yes();}};
+    if(mode==="prompt")input.focus({preventScroll:true});else ok.focus({preventScroll:true});ok.addEventListener("click",yes);cancel.addEventListener("click",no);modal.addEventListener("click",outside);document.addEventListener("keydown",keys);
+  });
+}
+function askBubbleConfirm(message,title="تأكيد") { return showBubbleDialog({title,message,mode:"confirm",okText:"تأكيد"}); }
+function askBubbleInput(message,value="",title="إدخال") { return showBubbleDialog({title,message,mode:"prompt",value,okText:"حفظ"}); }
+
 function ensureElegantConfirm(){
   let modal=$("elegantConfirmModal");if(modal)return modal;
   modal=document.createElement("div");modal.id="elegantConfirmModal";modal.className="elegant-confirm hidden";
@@ -770,9 +760,9 @@ function ensureElegantConfirm(){
 }
 function askElegantDelete(message){
   const modal=ensureElegantConfirm();$("elegantConfirmText").textContent=message;
-  modal.classList.remove("hidden");requestAnimationFrame(()=>modal.classList.add("is-visible"));
+  modal.classList.remove("hidden");modal.classList.add("is-visible");
   return new Promise(resolve=>{
-    const finish=value=>{modal.classList.remove("is-visible");setTimeout(()=>modal.classList.add("hidden"),180);$("elegantConfirmCancel").removeEventListener("click",cancel);$("elegantConfirmDelete").removeEventListener("click",yes);modal.removeEventListener("click",outside);document.removeEventListener("keydown",escape);resolve(value);};
+    const finish=value=>{modal.classList.remove("is-visible");modal.classList.add("hidden");$("elegantConfirmCancel").removeEventListener("click",cancel);$("elegantConfirmDelete").removeEventListener("click",yes);modal.removeEventListener("click",outside);document.removeEventListener("keydown",escape);resolve(value);};
     const cancel=()=>finish(false),yes=()=>finish(true),outside=e=>{if(e.target===modal)finish(false)},escape=e=>{if(e.key==="Escape")finish(false)};
     $("elegantConfirmCancel").addEventListener("click",cancel);$("elegantConfirmDelete").addEventListener("click",yes);modal.addEventListener("click",outside);document.addEventListener("keydown",escape);
   });
@@ -888,7 +878,7 @@ function setupDeveloperContentManagement(){
         const choices=d.data().choices||[];host.innerHTML=`<strong>${en?"Poll results":"نتائج الاختيارات"}</strong>`+choices.map((choice,i)=>{const voters=votes.filter(v=>Number(v.choiceIndex)===i);const votedIds=new Set(votes.map(v=>v.uid));const nonvoters=userDocs.filter(u=>!votedIds.has(u.id));return `<div class="dev-poll-choice"><b>${$safe(choice)} (${voters.length})</b><small>${en?"Selected":"اختاروا"}: ${voters.map(v=>$safe(userName(v.uid))).join("، ")||"—"}</small><small>${en?"Didn't select":"لم يختاروا"}: ${nonvoters.map(u=>$safe(userName(u.id))).join("، ")||"—"}</small></div>`;}).join("");
       }catch(err){console.warn("Poll results load:",err);host.innerHTML=`<strong>${en?"Poll results":"نتائج الاختيارات"}</strong><small>${en?"Could not load voter details":"تعذر تحميل أسماء المشاركين"}</small>`;}})();
     });
-    section.querySelectorAll("[data-edit-broadcast]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.editBroadcast;const snap=await getDoc(doc(developerDb,"developerBroadcasts",id));if(!snap.exists())return;const data=snap.data();const title=prompt("عنوان البريد",data.title||"");if(title===null)return;const body=prompt("نص البريد",data.body||"");if(body===null)return;const choicesText=prompt("الاختيارات (كل اختيار في سطر)",(data.choices||[]).join("\n"));if(choicesText===null)return;const choices=choicesText.split("\n").map(x=>x.trim()).filter(Boolean);if(!body.trim()||choices.length===1||choices.length>12){toast("اترك الاختيارات فارغة أو أضف اختيارين على الأقل.");return;}try{await updateDoc(doc(developerDb,"developerBroadcasts",id),{title:title.trim(),body:body.trim(),choices,updatedAt:serverTimestamp()});toast("تم تعديل البريد ♡");}catch(e){console.error(e);toast("تعذر تعديل البريد.");}});
+    section.querySelectorAll("[data-edit-broadcast]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.editBroadcast;const snap=await getDoc(doc(developerDb,"developerBroadcasts",id));if(!snap.exists())return;const data=snap.data();const title=await askBubbleInput("عنوان البريد",data.title||"","تعديل البريد");if(title===null)return;const body=await askBubbleInput("نص البريد",data.body||"","تعديل البريد");if(body===null)return;const choicesText=await askBubbleInput("الاختيارات (كل اختيار في سطر)",(data.choices||[]).join("\n"),"تعديل الاختيارات");if(choicesText===null)return;const choices=choicesText.split("\n").map(x=>x.trim()).filter(Boolean);if(!body.trim()||choices.length===1||choices.length>12){toast("اترك الاختيارات فارغة أو أضف اختيارين على الأقل.");return;}try{await updateDoc(doc(developerDb,"developerBroadcasts",id),{title:title.trim(),body:body.trim(),choices,updatedAt:serverTimestamp()});toast("تم تعديل البريد ♡");}catch(e){console.error(e);toast("تعذر تعديل البريد.");}});
     section.querySelectorAll("[data-delete-broadcast]").forEach(btn=>btn.onclick=async()=>{const id=btn.dataset.deleteBroadcast;if(!await askElegantDelete(en?"Delete this inbox message and all its replies?":"هل تريد حذف رسالة البريد دي وكل الردود المرتبطة بيها؟"))return;btn.disabled=true;try{const replies=await getDocs(collection(developerDb,"developerBroadcasts",id,"replies"));await Promise.all(replies.docs.map(r=>deleteDoc(r.ref)));await deleteDoc(doc(developerDb,"developerBroadcasts",id));$("devBroadcastState").textContent=en?"Message deleted.":"تم حذف رسالة البريد وردودها.";}catch(err){console.error("Delete inbox message:",err);btn.disabled=false;$("devBroadcastState").textContent=(en?"Delete failed: ":"فشل الحذف: ")+(err.code||err.message||"");}});
 
   },e=>{console.error("Broadcast management listener:",e);recordDevError("Inbox management listener",e);const section=$("devBroadcastManagement");if(section)section.innerHTML=`<p class="inbox-empty">${isEnglishUi()?"Could not load inbox management: ":"تعذر تحميل إدارة البريد: "}${$safe(e.code||e.message||"")}</p>`;});
@@ -2706,7 +2696,7 @@ async function loadMyStories(){
     stories.forEach(story=>{
       const wrap=document.createElement("div");wrap.className="my-story-item";
       const open=document.createElement("button");open.type="button";open.className="my-story-open";open.textContent=story.mediaType==="image"?(en?"📷 Photo":"📷 صورة"):story.mediaType==="video"?(en?"▶ Video":"▶ فيديو"):(story.caption||(en?"Text story":"حالة نصية")).slice(0,32);open.onclick=()=>showStory(story);
-      const del=document.createElement("button");del.type="button";del.className="my-story-delete";del.textContent=en?"Delete":"حذف";del.onclick=async()=>{if(!confirm(en?"Delete this story?":"تمسح الحالة دي؟"))return;try{await deleteDoc(doc(db,"stories",story.id));toast(en?"Story deleted":"اتمسحت الحالة");loadMyStories();}catch(e){console.error(e);toast(en?"Could not delete story":"تعذر حذف الحالة")}};
+      const del=document.createElement("button");del.type="button";del.className="my-story-delete";del.textContent=en?"Delete":"حذف";del.onclick=async()=>{if(!await askBubbleConfirm(en?"Delete this story?":"تمسح الحالة دي؟",en?"Delete story":"حذف الحالة"))return;try{await deleteDoc(doc(db,"stories",story.id));toast(en?"Story deleted":"اتمسحت الحالة");loadMyStories();}catch(e){console.error(e);toast(en?"Could not delete story":"تعذر حذف الحالة")}};
       wrap.append(open,del);list.appendChild(wrap);
     });
   }catch(e){console.error(e);list.innerHTML=`<small>${en?"Could not load your stories.":"تعذر تحميل حالاتك."}</small>`;}
@@ -2864,7 +2854,7 @@ async function sendStoryPrivateReply(event){
 
 $("closeStoryViewer").onclick=()=>{$("storyViewerMedia").innerHTML="";$("storyViewer").classList.add("hidden");viewedStory=null;};
 $("deleteViewedStory").onclick=async()=>{
-  if(!viewedStory||viewedStory.uid!==currentUser.uid)return;if(!confirm("متأكد إنك عايز تمسح الحالة؟"))return;
+  if(!viewedStory||viewedStory.uid!==currentUser.uid)return;if(!await askBubbleConfirm("متأكد إنك عايز تمسح الحالة؟","حذف الحالة"))return;
   try{await deleteDoc(doc(db,"stories",viewedStory.id));$("storyViewer").classList.add("hidden");$("storyViewerMedia").innerHTML="";viewedStory=null;toast("تم حذف الحالة");loadMyStories();}catch(e){console.error(e);toast(en?"Could not delete story":"تعذر حذف الحالة")}
 };
 
@@ -2957,11 +2947,11 @@ $("imageLightbox")?.addEventListener("click",e=>{if(e.target===$("imageLightbox"
 // تبديل نصوص الواجهة فقط؛ يظل اتجاه التطبيق RTL كما هو حتى في الإنجليزية.
 const uiTranslations={
  'settingsTitle':['الإعدادات ⚙','Settings ⚙'],'night':['🌙 الوضع الليلي','🌙 Dark mode'],'notifications':['🔔 تفعيل الإشعارات','🔔 Enable notifications'],'logout':['↪ تسجيل الخروج','↪ Log out'],'language':['🌐 English','🌐 العربية'],
- 'conversations':['المحادثات','Chats'],'usernameLabel':['اسم المستخدم','Username'],'passwordLabel':['كلمة المرور','Password'],'login':['تسجيل الدخول','Log in'],'install':['تثبيت التطبيق','Install app'],'sidebarHide':['إخفاء الشريط الجانبي','Hide sidebar'],'sidebarShow':['إظهار الشريط الجانبي','Show sidebar'],'newMessages':['رسائل جديدة','New messages'],'chatSearch':['بحث في المحادثة','Search chat'],'pinnedMessages':['الرسائل المثبتة','Pinned messages'],'profileEdit':['تعديل الملف الشخصي ✎','Edit profile ✎'],'welcome':['أهلًا بيكم في بابل شات ♡','Welcome to Bubble Chat ♡'],'sendImage':['إرسال وسائط','Send media'],'sticker':['الملصقات','Stickers'],'messagePlaceholder':['اكتب رسالة...','Write a message...'],'settingsAria':['الإعدادات','Settings']
+ 'conversations':['المحادثات','Chats'],'usernameLabel':['اسم المستخدم','Username'],'passwordLabel':['كلمة المرور','Password'],'login':['تسجيل الدخول','Log in'],'sidebarHide':['إخفاء الشريط الجانبي','Hide sidebar'],'sidebarShow':['إظهار الشريط الجانبي','Show sidebar'],'newMessages':['رسائل جديدة','New messages'],'chatSearch':['بحث في المحادثة','Search chat'],'pinnedMessages':['الرسائل المثبتة','Pinned messages'],'profileEdit':['تعديل الملف الشخصي ✎','Edit profile ✎'],'welcome':['أهلًا بيكم في بابل شات ♡','Welcome to Bubble Chat ♡'],'sendImage':['إرسال وسائط','Send media'],'sticker':['الملصقات','Stickers'],'messagePlaceholder':['اكتب رسالة...','Write a message...'],'settingsAria':['الإعدادات','Settings']
 };
 function setUiLanguage(lang){const en=lang==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir='rtl';document.querySelectorAll('#storiesHubModal [data-ar][data-en]').forEach(n=>n.textContent=n.getAttribute(en?'data-en':'data-ar'));const storyCompose=$('storyCompose');if(storyCompose){const types=[['text','حالة نصية','Text story'],['image','صورة','Photo'],['video','فيديو','Video']];types.forEach(([type,ar,enText])=>{const b=storyCompose.querySelector(`[data-story-type="${type}"]`);if(b)b.textContent=en?enText:ar;});const pub=$('publishStoryBtn');if(pub)pub.textContent=en?'Publish story':'نشر الحالة';const file=$('storyFileName');if(file&&!$('storyFile').files.length)file.textContent=en?'No file selected':'لم يتم اختيار ملف';}document.querySelectorAll('[data-ar][data-en]').forEach(node=>node.textContent=node.getAttribute(en?'data-en':'data-ar'));
  const set=(selector,key,attr)=>{const el=document.querySelector(selector);if(el){const pair=uiTranslations[key];if(pair){if(attr)el.setAttribute(attr,pair[en?1:0]);else el.textContent=pair[en?1:0];}}};
- set('#settingsModal h2','settingsTitle');set('#settingsToggle','settingsTitle');set('#themeToggle','night');set('#enableNotificationsBtn','notifications');set('#logoutBtn','logout');set('#languageToggle','language');const sectionLabel=document.querySelector('.section-label');if(sectionLabel?.firstChild)sectionLabel.firstChild.nodeValue=uiTranslations.conversations[en?1:0]+' '; set('.me-card small','profileEdit');set('.side-header small','welcome');set('label[for=username]','usernameLabel');set('label[for=password]','passwordLabel');set('#installAppBtn span','install');set('#sidebarToggle','sidebarHide','title');set('#sidebarToggle','sidebarHide','aria-label');set('#sidebarDockToggle','sidebarShow','title');set('#sidebarDockToggle','sidebarShow','aria-label');set('#stickerBtn','sticker','title');set('#messageInput','messagePlaceholder','placeholder');
+ set('#settingsModal h2','settingsTitle');set('#settingsToggle','settingsTitle');set('#themeToggle','night');set('#enableNotificationsBtn','notifications');set('#logoutBtn','logout');set('#languageToggle','language');const sectionLabel=document.querySelector('.section-label');if(sectionLabel?.firstChild)sectionLabel.firstChild.nodeValue=uiTranslations.conversations[en?1:0]+' '; set('.me-card small','profileEdit');set('.side-header small','welcome');set('label[for=username]','usernameLabel');set('label[for=password]','passwordLabel');set('#sidebarToggle','sidebarHide','title');set('#sidebarToggle','sidebarHide','aria-label');set('#sidebarDockToggle','sidebarShow','title');set('#sidebarDockToggle','sidebarShow','aria-label');set('#stickerBtn','sticker','title');set('#messageInput','messagePlaceholder','placeholder');
  const labels=[['.empty-state h2','أهلًا بيكم في Bubble Chat','Welcome to Bubble Chat'],['#chatSearchInput','بحث في الرسائل','Search messages','placeholder'],['#supportMessage','اكتب رسالتك بالتفصيل...','Describe your message...','placeholder'],['#supportReplyInput','اكتب ردك...','Write a reply...','placeholder'],['#profileBioInput','اكتب نبذة بسيطة عنك...','Write a short bio...','placeholder'],['#displayNameInput','الاسم الظاهر','Display name','aria-label'],['#username','اكتب اسم المستخدم','Enter username','placeholder'],['#password','كلمة المرور','Password','aria-label'],['#messageInput','اكتب رسالة...','Write a message...','placeholder']];
  labels.forEach(([selector,ar,enText,attr])=>{const node=document.querySelector(selector);if(node){const value=en?enText:ar;if(attr)node.setAttribute(attr,value);else if(node.matches('input,textarea'))node.placeholder=value;else node.textContent=value;}});
  const setLeading=(selector,value)=>{const node=document.querySelector(selector);if(!node)return;const textNode=[...node.childNodes].find(n=>n.nodeType===Node.TEXT_NODE&&n.nodeValue.trim());if(textNode)textNode.nodeValue=' '+value+' ';};
@@ -3010,7 +3000,7 @@ function clearSelectedChatMedia(){selectedChatMediaFile=null;selectedChatMediaFi
 function showSelectedChatMedia(files){selectedChatMediaFiles=files.slice();selectedChatMediaFile=files[0]||null;selectedChatMediaUrls.forEach(url=>URL.revokeObjectURL(url));selectedChatMediaUrls=files.map(file=>URL.createObjectURL(file));selectedChatMediaUrl=selectedChatMediaUrls[0]||null;const host=$("chatAttachmentPreview");if(!host)return;host.innerHTML="";const gallery=document.createElement("div");gallery.className="chat-attachment-gallery";files.forEach((file,index)=>{const tile=document.createElement("div");tile.className="chat-attachment-tile";const media=file.type.startsWith("video/")?document.createElement("video"):document.createElement("img");media.src=selectedChatMediaUrls[index];media.className="chat-attachment-thumb";if(media.tagName==="VIDEO"){media.muted=true;media.playsInline=true;media.preload="metadata";}tile.append(media);const remove=document.createElement("button");remove.type="button";remove.className="chat-attachment-remove";remove.textContent="×";remove.setAttribute("aria-label","إزالة هذه الصورة");remove.addEventListener("click",ev=>{ev.stopPropagation();const next=selectedChatMediaFiles.filter((_,i)=>i!==index);if(!next.length){clearSelectedChatMedia();return;}showSelectedChatMedia(next);});tile.append(remove);if(index===0)tile.classList.add("is-active");tile.addEventListener("click",ev=>{if(ev.target===remove)return;gallery.querySelectorAll(".is-active").forEach(n=>n.classList.remove("is-active"));tile.classList.add("is-active");});gallery.append(tile);});host.append(gallery);host.classList.remove("hidden");}
 async function addTextToSelectedPhoto(index){
   const file=selectedChatMediaFiles[index];if(!file||!file.type.startsWith("image/"))return;
-  const text=prompt("اكتب النص الذي تريد إضافته على الصورة:");if(!text?.trim())return;
+  const text=await askBubbleInput("اكتب النص الذي تريد إضافته على الصورة:","","إضافة نص للصورة");if(!text?.trim())return;
   try{
     const image=await createImageBitmap(file),scale=Math.min(1,1600/Math.max(image.width,image.height));
     const canvas=document.createElement("canvas");canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);

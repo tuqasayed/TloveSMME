@@ -6916,3 +6916,106 @@ body.amoled-mode .bubble-native-dialog-card{background:#000!important;color:#fff
 body.amoled-mode .bubble-native-dialog-card h3{color:#fff;}
 body.amoled-mode .bubble-native-dialog-card textarea{background:#080808;color:#fff;border-color:#303030;}
 @media(prefers-reduced-motion:reduce){.bubble-native-dialog,.bubble-native-dialog-card{transition:none!important;}}
+
+
+/* Bubble Chat: fluid, lightweight micro-interactions (GPU-friendly properties only). */
+.chat-view:not(.hidden) {
+  animation: bubble-view-in .24s cubic-bezier(.2,.75,.25,1) both;
+}
+.active-chat:not(.hidden) {
+  animation: bubble-chat-in .22s cubic-bezier(.2,.75,.25,1) both;
+}
+@keyframes bubble-view-in {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes bubble-chat-in {
+  from { opacity: .72; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Animate modal appearance without animating layout or large blur filters. */
+.modal:not(.hidden) { animation: bubble-backdrop-in .16s ease-out both; }
+.modal:not(.hidden) .modal-card,
+.modal:not(.hidden) .image-lightbox-card,
+.modal:not(.hidden) .story-viewer-card {
+  animation: bubble-modal-in .2s cubic-bezier(.2,.8,.25,1) both;
+}
+@keyframes bubble-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bubble-modal-in {
+  from { opacity: 0; transform: translateY(9px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Keep existing message history still; animate only genuinely new incoming rows. */
+.message-row { animation: none; }
+.message-row.message-enter { animation: message-arrive .2s cubic-bezier(.2,.75,.25,1) both; }
+
+/* Subtle feedback on interactive elements. */
+.contact,
+.notifications-entry,
+.me-card,
+.sidebar-stories-btn,
+.icon-btn,
+.soft-btn,
+.tool-btn,
+.send-btn,
+.primary-btn,
+.modal-close,
+.sidebar-mini-contact {
+  transition: transform .16s ease, box-shadow .16s ease, background-color .16s ease, border-color .16s ease, opacity .16s ease;
+}
+.contact:active,
+.notifications-entry:active,
+.me-card:active,
+.sidebar-stories-btn:active,
+.icon-btn:active,
+.soft-btn:active,
+.tool-btn:active,
+.send-btn:active,
+.primary-btn:active,
+.modal-close:active,
+.sidebar-mini-contact:active {
+  transform: scale(.975);
+}
+@media (hover:hover) and (pointer:fine) {
+  .contact:hover,
+  .notifications-entry:hover,
+  .me-card:hover,
+  .sidebar-stories-btn:hover,
+  .icon-btn:hover,
+  .soft-btn:hover,
+  .tool-btn:hover,
+  .send-btn:hover,
+  .primary-btn:hover {
+    transform: translateY(-1px);
+  }
+}
+
+/* Respect Android/WebView battery and accessibility motion preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-view:not(.hidden),
+  .active-chat:not(.hidden),
+  .modal:not(.hidden),
+  .modal:not(.hidden) .modal-card,
+  .modal:not(.hidden) .image-lightbox-card,
+  .modal:not(.hidden) .story-viewer-card,
+  .message-row.message-enter { animation: none !important; }
+  .contact,
+  .notifications-entry,
+  .me-card,
+  .sidebar-stories-btn,
+  .icon-btn,
+  .soft-btn,
+  .tool-btn,
+  .send-btn,
+  .primary-btn,
+  .modal-close,
+  .sidebar-mini-contact { transition: none !important; }
+}
+
+
+/* Animated Noto Emoji: only used when a message contains exactly one emoji. */
+.noto-animated-emoji{display:inline-block;width:1.22em;height:1.22em;max-width:1.22em;max-height:1.22em;object-fit:contain;vertical-align:-0.18em;image-rendering:auto;will-change:auto;}
+.solo-emoji-message .noto-animated-emoji{width:1.28em;height:1.28em;max-width:1.28em;max-height:1.28em;}
+@media(prefers-reduced-motion:reduce){.noto-animated-emoji{animation:none!important;}}

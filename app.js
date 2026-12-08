@@ -293,6 +293,19 @@ function renderMessageTextMarkup(value){
  });
  return escaped;
 }
+function notoAnimatedEmojiPath(value){
+ const emoji=String(value||"").trim();
+ // One emoji grapheme only: plain emoji, flags, keycaps, skin tones and ZWJ sequences.
+ const singleEmoji=/^(?:\p{Extended_Pictographic}(?:\uFE0F|\uFE0E|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|\p{Regional_Indicator}{2}|[#*0-9]\uFE0F?\u20E3)$/u;
+ if(!singleEmoji.test(emoji))return "";
+ return [...emoji].map(char=>char.codePointAt(0).toString(16)).join("-");
+}
+function notoAnimatedEmojiMarkup(value){
+ const path=notoAnimatedEmojiPath(value);
+ if(!path)return "";
+ const base=`https://fonts.gstatic.com/s/e/notoemoji/latest/${path}`;
+ return `<img class="noto-animated-emoji" src="${base}/512.webp" data-gif-fallback="${base}/512.gif" alt="${$safe(value)}" title="Animated Noto Emoji by Google · CC BY 4.0" loading="lazy" decoding="async">`;
+}
 function nameStyle(p){
  const fonts={noto:"'Noto Sans','Noto Sans Arabic','Noto Sans JP','Noto Sans SC','Noto Sans KR',sans-serif",arabic:"'Noto Sans Arabic','Noto Sans',sans-serif",serif:"'Noto Serif','Noto Naskh Arabic',serif","arabic-serif":"'Noto Naskh Arabic','Noto Serif',serif",mono:"'Noto Sans Mono','Noto Sans Arabic',monospace",kufi:"'Noto Kufi Arabic','Noto Sans',sans-serif"};
  return `font-family:${fonts[p?.nameFont]||fonts.noto};font-weight:700;background-image:${profileGradient(p)};background-clip:text;-webkit-background-clip:text;color:transparent`
@@ -1638,6 +1651,10 @@ function renderMessages(docs,options={}){
     let row=existing.get(m.id);
     if(!row||row.dataset.renderSignature!==signature){
       const fresh=messageNode(m);
+      const messageTime=m.createdAt?.toMillis?.() || (m.createdAt instanceof Date ? m.createdAt.getTime() : 0);
+      if(!row && !wasEmpty && !initialChatPositioning && messageTime > Date.now()-8000){
+        fresh.classList.add("message-enter");
+      }
       fresh.dataset.messageId=m.id;
       fresh.dataset.renderSignature=signature;
       if(row){
@@ -1895,7 +1912,8 @@ function messageNode(m){
   const trimmedMessageText=m.text?.trim()||'';
   const soloCustomEmoji=/^(?:\s*:ce-[\w-]+:\s*)+$/i.test(trimmedMessageText);
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
-  const messageTextMarkup=m.text?`<p class="${soloEmojiClass} message-bidi-text" dir="auto" style="unicode-bidi:plaintext;text-align:start">${renderMessageTextMarkup(m.text)}</p>`:"";
+  const animatedSoloEmoji=(!soloCustomEmoji&&soloEmojiClass.startsWith("solo-emoji-message"))?notoAnimatedEmojiMarkup(trimmedMessageText):"";
+  const messageTextMarkup=m.text?`<p class="${animatedSoloEmoji?"solo-emoji-message solo-static-emoji":soloEmojiClass} message-bidi-text" dir="auto" style="unicode-bidi:plaintext;text-align:start">${animatedSoloEmoji||renderMessageTextMarkup(m.text)}</p>`:"";
   const content=(m.mediaType==="video"&&m.mediaUrl)?`<div class="message-media-content">${messageTextMarkup}<div class="bubble-video-player" data-video-player><video class="message-video" src="${$safe(m.mediaUrl)}" playsinline preload="none"></video><button class="bubble-video-play" type="button" aria-label="تشغيل الفيديو">▶</button><div class="bubble-video-controls"><button class="bubble-video-toggle" type="button" aria-label="تشغيل أو إيقاف">▶</button><span class="bubble-video-current">0:00</span><input class="bubble-video-seek" type="range" min="0" max="1000" value="0" aria-label="موضع الفيديو"><span class="bubble-video-duration">0:00</span><button class="bubble-video-mute" type="button" aria-label="كتم الصوت">🔊</button><button class="bubble-video-speed" type="button" aria-label="سرعة التشغيل">1x</button><button class="bubble-video-fullscreen" type="button" aria-label="تكبير الفيديو" title="تكبير">⛶</button><button class="bubble-video-download" type="button" aria-label="تحميل الفيديو" title="تحميل الفيديو">↓</button></div><div class="bubble-video-error hidden">تعذر تشغيل الفيديو</div></div></div>`:(Array.isArray(m.mediaItems)&&m.mediaItems.length)?`<div class="message-media-content"><div class="message-photo-grid count-${Math.min(m.mediaItems.length,4)}" aria-label="مجموعة صور قابلة للتمرير">${m.mediaItems.map((item,index)=>`<button class="message-image-link" type="button" data-photo-index="${index}" aria-label="فتح الصورة ${index+1} من ${m.mediaItems.length}">${item.type==="video"?`<video class="message-photo message-gallery-video" src="${$safe(item.url)}" playsinline preload="none" controls></video>`:`<img class="message-photo" src="${$safe(item.url)}" alt="صورة مرسلة" loading="lazy" decoding="async">`}</button>`).join("")}</div>${messageTextMarkup}</div>`:(m.imageUrl||m.mediaUrl)?`<div class="message-media-content"><button class="message-image-link" type="button" aria-label="فتح الصورة"><img class="message-photo" src="${$safe(m.imageUrl||m.mediaUrl)}" alt="وسائط مرسلة" loading="lazy" decoding="async"></button>${messageTextMarkup}</div>`:m.sticker?`<img class="sticker-image" src="${$safe(m.sticker)}" alt="ملصق">`:messageTextMarkup;
   const reactions=Object.entries(m.reactions||{}).filter(([k,v])=>Array.isArray(v)&&v.length).map(([emoji,uids])=>{
     const people=uids.map(uid=>{
@@ -1948,6 +1966,11 @@ function messageNode(m){
     const start=()=>{error.classList.add('hidden');video.play().catch(()=>{error.textContent='تعذر تشغيل الفيديو';error.classList.remove('hidden')})};
     play.addEventListener('click',start);toggle.addEventListener('click',()=>video.paused?start():video.pause());video.addEventListener('click',()=>video.paused?start():video.pause());video.addEventListener('play',sync);video.addEventListener('pause',sync);video.addEventListener('timeupdate',sync);video.addEventListener('loadedmetadata',()=>{if(video.videoWidth&&video.videoHeight){videoPlayer.style.setProperty('--video-ratio',`${video.videoWidth} / ${video.videoHeight}`);videoPlayer.dataset.orientation=video.videoWidth>video.videoHeight?'landscape':video.videoWidth<video.videoHeight?'portrait':'square'}sync()});video.addEventListener('error',()=>{error.textContent='تعذر تحميل الفيديو';error.classList.remove('hidden')});seek.addEventListener('input',()=>{if(video.duration)video.currentTime=video.duration*(Number(seek.value)/1000)});mute.addEventListener('click',()=>{video.muted=!video.muted;sync()});speed.addEventListener('click',()=>{const rates=[1,1.25,1.5,2,0.75];const next=rates[(rates.indexOf(video.playbackRate)+1)%rates.length];video.playbackRate=next;speed.textContent=`${next}x`});full.addEventListener('click',()=>{if(videoPlayer.requestFullscreen)videoPlayer.requestFullscreen().catch(()=>videoPlayer.classList.toggle('video-expanded'));else if(video.webkitEnterFullscreen)video.webkitEnterFullscreen();else videoPlayer.classList.toggle('video-expanded')});download?.addEventListener('click',async()=>{try{download.disabled=true;const response=await fetch(video.currentSrc||video.src);if(!response.ok)throw new Error('download failed');const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`bubble-video-${Date.now()}.mp4`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){console.error('Video download failed:',e);toast('تعذر تحميل الفيديو، جرب فتحه ثم حفظه من المتصفح')}finally{download.disabled=false}});video.addEventListener('ended',sync);sync();}
 
+  row.querySelectorAll('.noto-animated-emoji').forEach(image=>image.addEventListener('error',()=>{
+    const fallback=image.dataset.gifFallback;
+    if(fallback){image.dataset.gifFallback="";image.src=fallback;return;}
+    image.replaceWith(document.createTextNode(image.alt||""));
+  }));
   row.querySelectorAll('[data-jump]').forEach(btn=>btn.addEventListener('click',()=>jumpToMessage(btn.dataset.jump)));
   beginMessageGestures(row,m,el);
   return row;

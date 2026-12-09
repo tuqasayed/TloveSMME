@@ -1282,7 +1282,21 @@ function showContactMenu(contact){
     button.innerHTML=`<span class="contact-menu-icon">${icon}</span><span>${$safe(label)}</span>`;
     button.onclick=async()=>{try{await action()}catch(error){console.error(error);toast("تعذر تنفيذ الإجراء")}};menu.appendChild(button);return button;
   };
-  add("✓ قراءة جميع الرسائل",()=>{setThreadRead(thread,Date.now());updateCollapsedUnreadIndicator();toast("تم تعليم هذه المحادثة كمقروءة ♡")},"✓");
+  add("✓ قراءة الرسائل الجديدة (حتى 100)",async()=>{
+    const previousReadAt=Number(localStorage.getItem(readKey(thread)))||Date.now();
+    const unreadQuery=query(collection(db,"threads",thread,"messages"),where("createdAt",">",Timestamp.fromMillis(previousReadAt)),orderBy("createdAt","asc"),limit(100));
+    const snapshot=await getDocs(unreadQuery);
+    const newest=snapshot.docs.at(-1)?.data()?.createdAt;
+    if(!newest){toast("مفيش رسائل جديدة لقراءتها");return;}
+    const readThrough=newest.toMillis?.()??Date.now();
+    setThreadRead(thread,readThrough);
+    const remainingSnapshot=await getDocs(query(collection(db,"threads",thread,"messages"),where("createdAt",">",Timestamp.fromMillis(readThrough)),orderBy("createdAt","asc")));
+    const remainingUnread=remainingSnapshot.docs.filter(d=>d.data().senderId!==currentUser.uid&&!d.data().deletedForAll&&!(d.data().deletedFor||[]).includes(currentUser.uid)).length;
+    unreadCounts.set(thread,remainingUnread);
+    updateUnreadBadge(thread);
+    updateCollapsedUnreadIndicator();
+    toast(`تم تعليم ${snapshot.size} رسالة جديدة كمقروءة ♡`);
+  },"✓");
   add(pref.pinned?"إلغاء التثبيت":"تثبيت المحادثة فوق خالص",()=>{prefs[thread]={...pref,pinned:!pref.pinned};saveChatPrefs(prefs);sortContactCards()},"⌃");
   add(pref.favorite?"إزالة من المفضلة":"إضافة للمفضلة",()=>{prefs[thread]={...pref,favorite:!pref.favorite};saveChatPrefs(prefs);sortContactCards()},"♡");
   const muteWrap=document.createElement("div");muteWrap.className="contact-mute-wrap";
@@ -1514,11 +1528,14 @@ $("messageInput").addEventListener("input",()=>{
 $("messageInput").addEventListener("blur",stopTypingNow);
 
 function activeThreadId(){return isGroup()?GROUP_ID:threadId(currentUser.uid,activeChat.id)}
+function pinnedBarHiddenKey(thread=activeThreadId()){return `bubble-pinned-bar-hidden:${thread}`}
+function isPinnedBarHidden(thread=activeThreadId()){try{return localStorage.getItem(pinnedBarHiddenKey(thread))==="1"}catch(_){return false}}
+function setPinnedBarHidden(hidden,thread=activeThreadId()){try{localStorage.setItem(pinnedBarHiddenKey(thread),hidden?"1":"0")}catch(_){}}
 
 function renderPinnedBar(pinned){
   const bar=$("pinnedBar");if(!bar)return;
   bar.innerHTML="";
-  if(!pinned.length){bar.classList.add("hidden");return;}
+  if(!pinned.length||isPinnedBarHidden()){bar.classList.add("hidden");return;}
   bar.classList.remove("hidden");
   const heading=document.createElement("span");heading.className="pinned-heading";heading.textContent="📌 المثبتة";bar.appendChild(heading);
   const list=document.createElement("div");list.className="pinned-items";
@@ -1685,6 +1702,8 @@ function renderMessages(docs,options={}){
     }
     row.classList.toggle("profile-feature-muted",activeChat?.kind==="self");
     row.dataset.dayKey=dayKey||"";
+    row.dataset.senderId=m.senderId||"";
+    row.dataset.messageTime=String(m.createdAt?.toMillis?.() || (m.createdAt instanceof Date ? m.createdAt.getTime() : (typeof m.createdAt === "number" ? m.createdAt : 0)));
     row.dataset.dayLabel=dayLabelFor(m.createdAt);
     desiredNodes.push(row);
   });
@@ -1692,6 +1711,22 @@ function renderMessages(docs,options={}){
   desiredNodes.forEach((node,index)=>{
     const atPosition=box.children[index+1]||null; // index 0 is the sticky date indicator
     if(atPosition!==node)box.insertBefore(node,atPosition);
+  });
+  // Visually group consecutive messages from the same sender. Keep one avatar
+  // on the final bubble in each run, like WhatsApp, without changing message data.
+  const messageRows=desiredNodes.filter(node=>node.classList?.contains("message-row"));
+  messageRows.forEach((row,index)=>{
+    const prev=messageRows[index-1],next=messageRows[index+1];
+    const joins=(a,b)=>!!a&&!!b&&a.dataset.senderId===b.dataset.senderId&&
+      a.dataset.dayKey===b.dataset.dayKey&&Number(b.dataset.messageTime)-Number(a.dataset.messageTime)>=0&&
+      Number(b.dataset.messageTime)-Number(a.dataset.messageTime)<=120000;
+    const continuesFromPrev=joins(prev,row),continuesToNext=joins(row,next);
+    row.classList.toggle("message-run-start",!continuesFromPrev);
+    row.classList.toggle("message-run-middle",continuesFromPrev&&continuesToNext);
+    row.classList.toggle("message-run-end",continuesFromPrev&&!continuesToNext);
+    row.classList.toggle("message-run-single",!continuesFromPrev&&!continuesToNext);
+    const avatar=row.querySelector(".message-avatar");
+    if(avatar)avatar.classList.toggle("is-hidden-in-run",continuesToNext);
   });
   updateFloatingDayLabel();
   if(options.forceBottom||wasEmpty||wasAtBottom){
@@ -1746,26 +1781,40 @@ function updateFloatingDayLabel(){
   const indicator=box.querySelector(":scope > .floating-day-label");
   const labelNode=indicator?.querySelector("span");
   if(!indicator||!labelNode)return;
+  // Read only the row crossing the date pill's scan line. The previous
+  // implementation measured every message on every scroll event, forcing
+  // repeated layout work and making long conversations stutter on WebView.
   const bounds=box.getBoundingClientRect();
-  const visible=[...box.querySelectorAll(".message-row[data-day-key]")]
-    .find(node=>{const r=node.getBoundingClientRect();return r.bottom>bounds.top+54&&r.top<bounds.bottom;});
+  const x=Math.min(bounds.right-8,Math.max(bounds.left+8,bounds.left+bounds.width/2));
+  const y=Math.min(bounds.bottom-8,bounds.top+58);
+  const hit=document.elementFromPoint(x,y);
+  const visible=hit?.closest?.(".message-row[data-day-key]")||null;
   const label=visible?.dataset.dayLabel||"";
   const key=visible?.dataset.dayKey||"";
   const today=new Date();
   const todayKey=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
-  // Today remains an inline divider; only yesterday and earlier float.
   const show=!!label&&key!==todayKey;
   indicator.classList.toggle("is-visible",show);
   if(labelNode.textContent!==label)labelNode.textContent=label;
 }
+let floatingDayUpdateQueued=false;
+function scheduleFloatingDayLabel(){
+  if(floatingDayUpdateQueued)return;
+  floatingDayUpdateQueued=true;
+  requestAnimationFrame(()=>{floatingDayUpdateQueued=false;updateFloatingDayLabel();});
+}
 let previousMessagesScrollTop=0;
 const messagesScroller=$("messages");
+let floatingDayIdleTimer=null;
 messagesScroller.addEventListener("scroll",()=>{
+  messagesScroller.classList.add("is-scrolling");
+  clearTimeout(floatingDayIdleTimer);
+  floatingDayIdleTimer=setTimeout(()=>messagesScroller.classList.remove("is-scrolling"),850);
+  scheduleFloatingDayLabel();
   const box=messagesScroller;
   const currentTop=box.scrollTop;
   const movedTowardTop=currentTop<previousMessagesScrollTop-1;
   previousMessagesScrollTop=currentTop;
-  updateFloatingDayLabel();
   if(!initialChatPositioning&&movedTowardTop&&currentTop<=160&&box.scrollHeight>box.clientHeight+20){
     loadOlderMessages();
   }
@@ -1774,7 +1823,7 @@ messagesScroller.addEventListener("scroll",()=>{
 const scrollBottomButton=$("scrollToBottom");
 function updateScrollBottomButton(){const box=$("messages");if(!box||!scrollBottomButton)return;const away=box.scrollHeight-box.scrollTop-box.clientHeight>220;scrollBottomButton.classList.toggle("is-visible",away&&!$("activeChat").classList.contains("hidden"));}
 $("messages").addEventListener("scroll",updateScrollBottomButton,{passive:true});
-$("messages").addEventListener("scroll",updateFloatingDayLabel,{passive:true});
+$("messages").addEventListener("scroll",scheduleFloatingDayLabel,{passive:true});
 scrollBottomButton?.addEventListener("click",()=>$("messages").scrollTo({top:$("messages").scrollHeight,behavior:"smooth"}));
 function syncScrollButtonPosition(){
   const composer=$("messageForm"),active=$("activeChat");
@@ -2327,6 +2376,9 @@ async function filterChatSearch(){
 }
 $("chatSearchRun")?.addEventListener("click",()=>filterChatSearch());
 $("chatSearchInput")?.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();filterChatSearch();}});
+// Put the reply banner in the composer flow so it always sits above the input.
+const replyPreviewNode=$("replyPreview"),messageFormNode=$("messageForm");
+if(replyPreviewNode&&messageFormNode&&replyPreviewNode.parentElement!==messageFormNode)messageFormNode.prepend(replyPreviewNode);
 $("cancelReply").onclick=()=>{replyTarget=null;$("replyPreview").classList.add("hidden")};
 $("stickerBtn").onclick=()=>{const tray=$("stickerTray");const opening=tray.classList.contains("hidden");tray.classList.toggle("hidden",!opening);if(opening)renderStickerTray();$("composerMediaMenu")?.classList.add("hidden");$("composerMediaToggle")?.setAttribute("aria-expanded","false")};
 const composerMediaToggle=$("composerMediaToggle"),composerMediaMenu=$("composerMediaMenu");
@@ -2433,6 +2485,8 @@ function renderStickerTray(){
      const tid=activeThreadId();
      const sent=await addDoc(collection(db,'threads',tid,'messages'),{sticker,senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp(),...(replyTarget?{replyTo:buildReplyReference(replyTarget)}:{})});
      notifyRecipients(tid,sent.id);tray.classList.add('hidden');
+     // Sending a sticker completes the reply just like sending a text message.
+     replyTarget=null;$('replyPreview')?.classList.add('hidden');
    }catch(e){console.error(e);toast('تعذر إرسال الملصق')}
  });
 }
@@ -2463,7 +2517,7 @@ async function uploadStickerToCloudinary(file){
   const data=await response.json();if(!response.ok||!data.secure_url)throw new Error(data?.error?.message||"فشل رفع الستيكر");return data.secure_url;
 }
 
-$("pinnedToggle").onclick=()=>{$("pinnedBar").classList.toggle("hidden");closeChatToolsMenu()};
+$("pinnedToggle").onclick=()=>{const bar=$("pinnedBar"),hide=!bar.classList.contains("hidden");bar.classList.toggle("hidden",hide);setPinnedBarHidden(hide);closeChatToolsMenu()};
 function closeChatToolsMenu(){const menu=$("chatToolsMenu"),toggle=$("chatToolsToggle");menu?.classList.add("hidden");toggle?.setAttribute("aria-expanded","false")}
 $("chatToolsToggle")?.addEventListener("click",event=>{event.stopPropagation();const menu=$("chatToolsMenu"),opening=menu.classList.contains("hidden");menu.classList.toggle("hidden",!opening);$("chatToolsToggle").setAttribute("aria-expanded",String(opening))});
 document.addEventListener("click",event=>{if(!event.target.closest(".chat-tools-wrap"))closeChatToolsMenu()});
@@ -2914,16 +2968,24 @@ $("publishStoryBtn").onclick=async()=>{
 function getVideoDuration(file){return new Promise((resolve,reject)=>{const video=document.createElement("video"),url=URL.createObjectURL(file);video.preload="metadata";video.onloadedmetadata=()=>{const duration=video.duration;URL.revokeObjectURL(url);resolve(duration);};video.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("تعذر قراءة مدة الفيديو"));};video.src=url;});}
 async function uploadStoryToCloudinary(file,isVideo){const fd=new FormData();fd.append("file",file);fd.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);fd.append("folder","chat-assets/stories");const endpoint=isVideo?"video":"image";const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${endpoint}/upload`,{method:"POST",body:fd});const data=await response.json();if(!response.ok||!data.secure_url)throw new Error(data?.error?.message||"فشل رفع الحالة");return data.secure_url;}
 
+// Reply preview is opt-in: never show an empty banner on initial render.
+const initialReplyPreview = document.getElementById("replyPreview");
+if (initialReplyPreview) initialReplyPreview.classList.add("hidden");
+
 const THEME_KEY = "bubble-chat-theme";
 function applyTheme(mode){
+  document.documentElement.classList.add("theme-switching");
   document.body.classList.toggle("dark-mode", mode === "dark" || mode === "amoled");
   document.body.classList.toggle("amoled-mode", mode === "amoled");
   const toggle = $("themeToggle");
-  const labels={light:"🌙 الوضع الليلي",dark:"⚫ وضع AMOLED",amoled:"☀️ الوضع الفاتح"};
+  const labels={light:"🌙 الوضع الليلي",dark:"⚫ الوضع الأسود",amoled:"☀️ الوضع الفاتح"};
   if(toggle){toggle.textContent=labels[mode]||labels.light;toggle.title="تغيير المظهر";toggle.setAttribute("aria-label",toggle.title);}
   const themeColor=mode==="amoled"?"#000000":mode==="dark"?"#11121a":"#f7f5ff";
   const meta=document.querySelector('meta[name="theme-color"]');
   if(meta)meta.content=themeColor;
+  // Keep modal entrance animations intact: cancelling every animation here
+  // briefly removes the settings card's visible animation state in WebView.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>document.documentElement.classList.remove("theme-switching")));
 
   // Sync Android's bottom navigation bar with the active Bubble Chat theme.
   // This remains harmless in ordinary browsers where BubbleNative is unavailable.

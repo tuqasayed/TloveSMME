@@ -7019,3 +7019,169 @@ body.amoled-mode .bubble-native-dialog-card textarea{background:#080808;color:#f
 .noto-animated-emoji{display:inline-block;width:1.22em;height:1.22em;max-width:1.22em;max-height:1.22em;object-fit:contain;vertical-align:-0.18em;image-rendering:auto;will-change:auto;}
 .solo-emoji-message .noto-animated-emoji{width:1.28em;height:1.28em;max-width:1.28em;max-height:1.28em;}
 @media(prefers-reduced-motion:reduce){.noto-animated-emoji{animation:none!important;}}
+
+
+/* Reply preview stays hidden until a reply is selected. */
+#replyPreview.hidden, .reply-preview.hidden { display:none !important; }
+
+/* Night chat: restrained sender-tinted bubbles with a crisp identity edge. */
+body.dark-mode .message-row .message,
+body.amoled-mode .message-row .message {
+  background: color-mix(in srgb, var(--sender-color, #a78be8) 13%, #202025) !important;
+  border: 1.35px solid color-mix(in srgb, var(--sender-color, #a78be8) 48%, #45434b) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.045), 0 3px 12px rgba(0,0,0,.20) !important;
+  border-radius: 22px !important;
+}
+/* Restore the earlier AMOLED sender palette: very soft color wash, defined edge. */
+body.amoled-mode .message-row .message,
+body.amoled-mode .message-row .message.mine,
+body.amoled-mode .message-row .message.theirs {
+  background: color-mix(in srgb, var(--sender-color, #a78be8) 10%, #050505) !important;
+  border: 1.5px solid color-mix(in srgb, var(--sender-color, #a78be8) 52%, #303030) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sender-color, #a78be8) 10%, transparent) !important;
+  color: #f2f2f2 !important;
+}
+body.dark-mode .message-row .message.mine,
+body.amoled-mode .message-row .message.mine {
+  background: color-mix(in srgb, var(--sender-color, #a78be8) 13%, #25232a) !important;
+}
+/* Compact vertical rhythm for consecutive messages; bubbles still grow naturally with text. */
+.message-row.message-run-start:not(.message-run-single) { margin-bottom: 2px !important; }
+.message-row.message-run-middle,
+.message-row.message-run-end { margin-top: 1px !important; margin-bottom: 2px !important; }
+.message-row.message-run-middle .message,
+.message-row.message-run-end .message { padding-top: 13px !important; padding-bottom: 11px !important; }
+.message-row.message-run-middle .message { border-radius: 17px !important; }
+.message-row.message-run-end .message { border-radius: 17px 17px 22px 22px !important; }
+.message-row.message-run-start:not(.message-run-single) .message { border-radius: 22px 22px 17px 17px !important; }
+.message-row .message-avatar.is-hidden-in-run { visibility: hidden !important; }
+.message-row.message-run-middle .message-corner-flower,
+.message-row.message-run-end .message-corner-flower { width: 34px !important; height: 34px !important; opacity: .72 !important; }
+.message-row.message-run-middle .message-corner-flower.c1,
+.message-row.message-run-end .message-corner-flower.c1 { top: -5px !important; left: -5px !important; }
+.message-row.message-run-middle .message-corner-flower.c2,
+.message-row.message-run-end .message-corner-flower.c2 { right: -5px !important; bottom: -5px !important; }
+@media (max-width:760px) {
+  .message-row.message-run-middle .message,
+  .message-row.message-run-end .message { padding: 11px 14px 9px !important; }
+  .message-row.message-run-middle .message-corner-flower,
+  .message-row.message-run-end .message-corner-flower { width: 29px !important; height: 29px !important; }
+}
+
+
+/* V10: keep reply preview on its own full-width row above the composer controls. */
+#messageForm.composer{
+  display:flex!important;
+  flex-wrap:wrap!important;
+  align-items:center!important;
+}
+#messageForm.composer > #replyPreview.reply-preview{
+  order:-1!important;
+  flex:0 0 100%!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  min-height:38px!important;
+  align-self:stretch!important;
+  box-sizing:border-box!important;
+  overflow:hidden!important;
+  writing-mode:horizontal-tb!important;
+  white-space:normal!important;
+}
+#messageForm.composer > #replyPreview #replyText{
+  writing-mode:horizontal-tb!important;
+  min-width:0!important;
+}
+
+/* Theme-aware new-message pill: readable lavender in day mode, soft in dark. */
+.collapsed-unread-indicator{
+  background:rgba(250,247,255,.97)!important;
+  color:#765b91!important;
+  border:1px solid #dfd2eb!important;
+  box-shadow:0 6px 20px rgba(95,65,120,.14)!important;
+}
+.collapsed-unread-indicator b{color:#fff!important;background:#dc6da8!important;}
+body.dark-mode .collapsed-unread-indicator{
+  background:#292633!important;color:#eee8f6!important;border-color:#494253!important;
+}
+body.amoled-mode .collapsed-unread-indicator{
+  background:#080808!important;color:#f3edf8!important;border-color:#302832!important;
+}
+
+/* Floating date only appears during active scrolling; hide when stationary. */
+.messages>.floating-day-label.is-visible{opacity:0!important;visibility:hidden!important;}
+.messages.is-scrolling>.floating-day-label.is-visible{opacity:1!important;visibility:visible!important;}
+.messages>.floating-day-label{top:3px!important;}
+.messages>.floating-day-label>span{top:3px!important;}
+.messages:has(+ .scroll-to-bottom){} /* keep selector parsing compatible with modern WebViews */
+.active-chat:has(> .pinned-bar.hidden) .messages>.floating-day-label{top:0!important;}
+.active-chat:has(> .pinned-bar.hidden) .messages>.floating-day-label>span{top:0!important;}
+
+/* Unread red dots should be clean circles, never outlined in black. */
+.stories-unread-dot,
+.notifications-entry .notification-unread-dot{
+  border:0!important;
+  box-shadow:0 0 0 2px rgba(255,48,79,.12),0 0 8px rgba(255,48,79,.42)!important;
+}
+body.dark-mode .stories-unread-dot,
+body.dark-mode .notifications-entry .notification-unread-dot,
+body.amoled-mode .stories-unread-dot,
+body.amoled-mode .notifications-entry .notification-unread-dot{
+  border:0!important;
+  box-shadow:0 0 0 2px rgba(255,48,79,.10),0 0 9px rgba(255,48,79,.38)!important;
+}
+
+/* V11: sender identity is carried by a refined outline, not a tinted fill. */
+.message-row .message,
+.message-row .message.mine,
+.message-row .message.theirs {
+  border: 1.25px solid color-mix(in srgb, var(--sender-color, #a78be8) 48%, var(--line, #d9dce3)) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sender-color, #a78be8) 9%, transparent),
+              0 3px 11px rgba(30, 20, 45, .055) !important;
+}
+/* Dark theme keeps its neutral charcoal surfaces; member color stays on the edge. */
+body.dark-mode .message-row .message,
+body.dark-mode .message-row .message.mine,
+body.dark-mode .message-row .message.theirs {
+  background: #292a38 !important;
+  border-color: color-mix(in srgb, var(--sender-color, #a78be8) 54%, #454552) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sender-color, #a78be8) 10%, transparent),
+              0 4px 13px rgba(0,0,0,.20) !important;
+}
+body.dark-mode .message-row .message.mine { background: #20212e !important; }
+/* AMOLED: true near-black bubble with a delicate but visible sender-colored frame. */
+body.amoled-mode .message-row .message,
+body.amoled-mode .message-row .message.mine,
+body.amoled-mode .message-row .message.theirs {
+  background: #080808 !important;
+  color: #f2f2f5 !important;
+  border-color: color-mix(in srgb, var(--sender-color, #a78be8) 66%, #292929) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sender-color, #a78be8) 11%, transparent),
+              0 0 9px color-mix(in srgb, var(--sender-color, #a78be8) 9%, transparent) !important;
+}
+/* Reply header: compact, calm, and without a heavy enclosing frame. */
+#messageForm.composer > #replyPreview.reply-preview {
+  border: 0 !important;
+  border-inline-start: 3px solid color-mix(in srgb, var(--theme-color, #a78be8) 72%, transparent) !important;
+  border-radius: 10px !important;
+  background: color-mix(in srgb, var(--paper, #fff) 94%, var(--theme-color, #a78be8) 6%) !important;
+  box-shadow: none !important;
+  padding: 8px 12px !important;
+  min-height: 40px !important;
+  gap: 10px !important;
+}
+body.dark-mode #messageForm.composer > #replyPreview.reply-preview {
+  background: #191820 !important;
+  color: #eeeaf4 !important;
+}
+body.amoled-mode #messageForm.composer > #replyPreview.reply-preview {
+  background: #090909 !important;
+  color: #f1f1f4 !important;
+}
+#messageForm.composer > #replyPreview #cancelReply {
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  color: var(--muted, #888) !important;
+  box-shadow: none !important;
+}

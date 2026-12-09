@@ -664,60 +664,44 @@ function setupMessageDecorationHold(){
 }
 setupMessageDecorationHold();
 
-let stopMemberDailyQuestion=null;
+let stopMemberDailyQuestion=null,stopMemberDailyAnswers=null;
 function renderMemberDailyQuestion(questionDoc){
   const list=$("notificationsContent");if(!list||!currentUser)return;
   let host=$("memberDailyQuestion");
   if(!host){host=document.createElement("section");host.id="memberDailyQuestion";host.className="daily-question-card";list.prepend(host);}
-  if(!questionDoc){host.remove();return;}
-  const {id,...q}=questionDoc;
-  const en=isEnglishUi();
+  if(!questionDoc){host.remove();if(stopMemberDailyAnswers){stopMemberDailyAnswers();stopMemberDailyAnswers=null;}return;}
+  const {id,...q}=questionDoc;const en=isEnglishUi();
   const date=q.createdAt?.toDate?.();
   const dateLabel=date?date.toLocaleString(en?"en-US":"ar-EG",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}):"";
-  host.innerHTML=`<small class="daily-kicker">${en?"DAILY QUESTION ✨":"سؤال اليوم ✨"}${dateLabel?` · ${$safe(dateLabel)}`:""}</small><h3>${$safe(q.question||"")}</h3><form id="memberDailyAnswerForm"><textarea id="memberDailyAnswer" maxlength="1000" rows="2" placeholder="${en?"Write your answer…":"اكتب إجابتك هنا..."}" required></textarea><button type="submit">${en?"Send answer":"إرسال الإجابة"}</button><small class="daily-answer-state" id="memberDailyAnswerState"></small></form><div class="daily-member-feedback" id="memberDailyFeedback"></div>`;
-  const form=$("memberDailyAnswerForm"),answerInput=$("memberDailyAnswer"),state=$("memberDailyAnswerState"),feedback=$("memberDailyFeedback");
-  const submit=form.querySelector('button[type="submit"]');
+  const explanation=String(q.explanation||"").trim();
+  host.innerHTML=`<small class="daily-kicker">${en?"DAILY QUESTION ✨":"سؤال اليوم ✨"}${dateLabel?` · ${$safe(dateLabel)}`:""}</small><h3>${$safe(q.question||"")}</h3><form id="memberDailyAnswerForm"><textarea id="memberDailyAnswer" maxlength="1000" rows="2" placeholder="${en?"Write your answer…":"اكتب إجابتك هنا..."}" required></textarea><button type="submit">${en?"Send answer":"إرسال الإجابة"}</button><small class="daily-answer-state" id="memberDailyAnswerState"></small></form><div class="daily-member-feedback" id="memberDailyFeedback"></div><div class="daily-answer-wall" id="dailyAnswerWall"><strong>${en?"Members' answers":"إجابات الأعضاء"}</strong><div class="daily-answer-list" id="dailyAnswerList"><small>${en?"Loading answers…":"جاري تحميل الإجابات..."}</small></div></div><div class="daily-explanation-wrap"><button type="button" class="daily-explanation-trigger" id="dailyExplanationTrigger" aria-expanded="false" aria-label="${en?"Question explanation":"توضيح سؤال اليوم"}" ${explanation?"":"disabled"}>!</button><div class="daily-explanation-pop hidden" id="dailyExplanationPop" role="status">${$safe(explanation|| (en?"The explanation will be added soon.":"سيتم إضافة توضيح السؤال قريبًا."))}</div></div>`;
+  const form=$("memberDailyAnswerForm"),answerInput=$("memberDailyAnswer"),state=$("memberDailyAnswerState"),feedback=$("memberDailyFeedback"),submit=form.querySelector('button[type="submit"]');
   const answerRef=doc(db,"dailyQuestions",id,"answers",currentUser.uid);
   const showSavedAnswer=a=>{
-    answerInput.value=a.answer||"";
-    answerInput.disabled=true;
-    submit.disabled=true;
-    submit.classList.add("hidden");
+    answerInput.value=a.answer||"";answerInput.disabled=true;submit.disabled=true;submit.classList.add("hidden");
     state.textContent=en?"Your answer has been submitted and cannot be edited.":"تم إرسال إجابتك، ومش هتقدر تعدّلها.";
     if(a.developerReaction==="star")feedback.textContent=en?"Correct answer ⭐":"إجابة صحيحة ⭐";
     else if(a.developerReaction==="wrong")feedback.textContent=en?"Incorrect answer 🙊":"إجابة خاطئة 🙊";
     else feedback.textContent=en?"Your answer has been recorded.":"تم تسجيل إجابتك.";
   };
-  getDoc(answerRef).then(snap=>{
-    if(!host.isConnected||$("memberDailyQuestion")!==host)return;
-    if(snap.exists())showSavedAnswer(snap.data());
-  }).catch(console.warn);
+  getDoc(answerRef).then(snap=>{if(!host.isConnected||$("memberDailyQuestion")!==host)return;if(snap.exists())showSavedAnswer(snap.data());}).catch(console.warn);
   form.onsubmit=async event=>{
-    event.preventDefault();
-    const answer=answerInput.value.trim();if(!answer)return;
+    event.preventDefault();const answer=answerInput.value.trim();if(!answer)return;
     submit.disabled=true;state.textContent=en?"Checking and sending…":"جارٍ فحص الإجابة وإرسالها...";
     const keywords=Array.isArray(q.keywords)&&q.keywords.length?q.keywords:(q.keyword?[q.keyword]:[]);
     const developerReaction=dailyAnswerMatchesKeywords(answer,keywords)?"star":"wrong";
-    try{
-      await setDoc(answerRef,{
-        uid:currentUser.uid,
-        displayName:currentProfile?.displayName||currentProfile?.username||currentUser.displayName||"عضو",
-        answer,
-        developerReaction,
-        createdAt:serverTimestamp()
-      });
-      showSavedAnswer({answer,developerReaction});
-    }catch(error){
-      console.error("Daily question answer:",error);
-      if(error.code==="permission-denied"){
-        state.textContent=en?"An answer was already submitted for this question.":"أنت أرسلت إجابتك قبل كده، ومينفعش تعدّلها.";
-        answerInput.disabled=true;submit.classList.add("hidden");
-      }else{
-        state.textContent=en?"Could not send your answer. Please try again.":"تعذر إرسال الإجابة. حاول مرة تانية.";
-        submit.disabled=false;
-      }
-    }
+    try{await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile?.displayName||currentProfile?.username||currentUser.displayName||"عضو",answer,developerReaction,createdAt:serverTimestamp()});showSavedAnswer({answer,developerReaction});}
+    catch(error){console.error("Daily question answer:",error);if(error.code==="permission-denied"){state.textContent=en?"An answer was already submitted for this question.":"أنت أرسلت إجابتك قبل كده، ومينفعش تعدّلها.";answerInput.disabled=true;submit.classList.add("hidden");}else{state.textContent=en?"Could not send your answer. Please try again.":"تعذر إرسال الإجابة. حاول مرة تانية.";submit.disabled=false;}}
   };
+  const trigger=$("dailyExplanationTrigger"),pop=$("dailyExplanationPop");
+  trigger?.addEventListener("click",()=>{const open=pop.classList.toggle("hidden")===false;trigger.setAttribute("aria-expanded",String(open));});
+  if(stopMemberDailyAnswers){stopMemberDailyAnswers();stopMemberDailyAnswers=null;}
+  const answerList=$("dailyAnswerList");
+  stopMemberDailyAnswers=onSnapshot(collection(db,"dailyQuestions",id,"answers"),snap=>{
+    if(!host.isConnected||$("memberDailyQuestion")!==host)return;
+    const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.toMillis?.()||0)-(b.createdAt?.toMillis?.()||0));
+    answerList.innerHTML=rows.length?rows.map(a=>{const isStar=a.developerReaction==="star";const reward=isStar?"⭐":"🙊";const label=isStar?(en?"Star":"نجمة"):(en?"Monkey":"قرد");return `<article class="daily-answer-item"><div class="daily-answer-person">${$safe(a.displayName|| (en?"Member":"عضو"))}</div><p>${$safe(a.answer||"")}</p><span class="daily-answer-reward" title="${label}" aria-label="${label}">${reward}</span></article>`;}).join(""):`<small>${en?"No answers yet.":"لسه مفيش إجابات."}</small>`;
+  },error=>{console.warn("Daily answers visibility:",error);answerList.innerHTML=`<small>${en?"Answers are not available right now.":"تعذر عرض الإجابات حاليًا."}</small>`;});
 }
 function watchDailyQuestionForMembers(){
   if(!currentUser)return;
@@ -847,9 +831,9 @@ function setupDeveloperCommunity(){
   const publish=$("devPublishQuestion");if(!publish)return;
   publish.dataset.bound="1";
   publish.addEventListener("click",async()=>{
-    const question=$("devDailyQuestion").value.trim(),keywords=$("devDailyKeyword").value.split(/[\n,،]+/).map(x=>x.trim()).filter(Boolean);if(!question||!keywords.length){$("devQuestionState").textContent="اكتب السؤال وكلمة مفتاحية واحدة على الأقل.";return;}
+    const question=$("devDailyQuestion").value.trim(),keywords=$("devDailyKeyword").value.split(/[\n,،]+/).map(x=>x.trim()).filter(Boolean),explanation=$("devDailyExplanation")?.value.trim()||"";if(!question||!keywords.length){$("devQuestionState").textContent="اكتب السؤال وكلمة مفتاحية واحدة على الأقل.";return;}
     publish.disabled=true;
-    try{const ref=await addDoc(collection(developerDb,"dailyQuestions"),{question,keywords,keyword:keywords[0],createdAt:serverTimestamp(),createdBy:developerAuth.currentUser.uid});$("devDailyQuestion").value="";$("devDailyKeyword").value="";$("devQuestionState").textContent="تم نشر سؤال اليوم بنجاح ♡";watchDeveloperAnswers(ref.id);}
+    try{const ref=await addDoc(collection(developerDb,"dailyQuestions"),{question,keywords,keyword:keywords[0],explanation,createdAt:serverTimestamp(),createdBy:developerAuth.currentUser.uid});$("devDailyQuestion").value="";$("devDailyKeyword").value="";if($("devDailyExplanation"))$("devDailyExplanation").value="";$("devQuestionState").textContent="تم نشر سؤال اليوم بنجاح ♡";watchDeveloperAnswers(ref.id);}
     catch(e){console.error(e);$("devQuestionState").textContent="تعذر نشر السؤال. تحقق من قواعد Firestore.";}
     finally{publish.disabled=false;}
   });
@@ -933,7 +917,7 @@ function ensureDeveloperView(){
   <section class="dev-panel"><h2>صحة التطبيق</h2><div class="dev-stats dev-stats-four"><div><b id="devRuntimeStatus">يعمل</b><small>حالة الواجهة</small></div><div><b id="devErrorCount">0</b><small>أخطاء مسجلة</small></div><div><b id="devOnlineState">متصل</b><small>الاتصال</small></div><div><b id="devFirebaseState">غير مفحوص</b><small>Firebase</small></div></div><div class="dev-actions dev-tools"><button id="devCheckFirebase" type="button">فحص اتصال Firebase</button><button id="devCopyReport" type="button" class="secondary">نسخ تقرير تقني</button><button id="devDownloadErrors" type="button" class="secondary">تنزيل سجل الأخطاء</button><button id="devReloadApp" type="button" class="secondary">إعادة تحميل التطبيق</button></div><p id="devHealthState" class="dev-state" aria-live="polite">لم يتم إجراء فحص بعد.</p></section>
   <section class="dev-panel dev-panel-wide"><h2>سجل الأخطاء والتشخيص</h2><p class="dev-state">سجل SnowBall هنا للمطوّر فقط، ولا يظهر للأعضاء.</p><pre id="devErrorLog" class="dev-log">لا توجد أخطاء مسجلة.</pre><pre id="devSnowballRemoteLog" class="dev-log">جاري تحميل تشخيص SnowBall...</pre><h3>رسائل SnowBall للمطوّر</h3><div id="devSnowballInbox" class="dev-question-answers">جاري تحميل الرسائل...</div><div class="dev-actions"><button id="devClearErrors" type="button" class="secondary">مسح السجل المحلي</button></div></section>
   <section class="dev-panel"><h2>معلومات البيئة</h2><div class="dev-info-grid"><span>المتصفح</span><b id="devBrowserInfo">—</b><span>الشاشة</span><b id="devScreenInfo">—</b><span>اللغة</span><b id="devLanguageInfo">—</b><span>الذاكرة التقريبية</span><b id="devMemoryInfo">غير متاحة</b></div></section>
-  <section class="dev-panel dev-panel-wide"><h2>سؤال اليوم ✨</h2><label>السؤال<textarea id="devDailyQuestion" maxlength="500" rows="3" placeholder="اكتب سؤال اليوم..."></textarea></label><label>الكلمات المفتاحية (كل كلمة في سطر)<textarea id="devDailyKeyword" maxlength="500" rows="3" placeholder="اكتب كل كلمة مفتاحية في سطر"></textarea></label><button id="devPublishQuestion" type="button">نشر السؤال</button><p id="devQuestionState" class="dev-state"></p><div id="devQuestionAnswers" class="dev-question-answers"></div><div id="devQuestionManagement" class="dev-question-answers"></div></section>
+  <section class="dev-panel dev-panel-wide"><h2>سؤال اليوم ✨</h2><label>السؤال<textarea id="devDailyQuestion" maxlength="500" rows="3" placeholder="اكتب سؤال اليوم..."></textarea></label><label>الكلمات المفتاحية (كل كلمة في سطر)<textarea id="devDailyKeyword" maxlength="500" rows="3" placeholder="اكتب كل كلمة مفتاحية في سطر"></textarea></label><label>توضيح / إجابة سؤال اليوم التي تظهر عند الضغط على علامة التعجب<textarea id="devDailyExplanation" maxlength="1200" rows="3" placeholder="اكتب الإجابة الصحيحة أو شرح السؤال هنا..."></textarea></label><button id="devPublishQuestion" type="button">نشر السؤال</button><p id="devQuestionState" class="dev-state"></p><div id="devQuestionAnswers" class="dev-question-answers"></div><div id="devQuestionManagement" class="dev-question-answers"></div></section>
   <section class="dev-panel dev-panel-wide"><h2>رسالة إلى البريد ♡</h2><label>عنوان الرسالة<input id="devBroadcastTitle" maxlength="90" placeholder="عنوان الرسالة"></label><label>نص الرسالة<textarea id="devBroadcastBody" maxlength="2000" rows="4" placeholder="اكتب رسالة للأعضاء..."></textarea></label><label>نوع البريد<input id="devBroadcastCategory" maxlength="40" value="عام" placeholder="مثال: عام، تحديثات، تنبيه"></label><label>اختيارات الأعضاء (اختياري، كل اختيار في سطر)<textarea id="devBroadcastChoices" maxlength="1000" rows="4" placeholder="اتركها فارغة لبريد عادي بلا تصويت"></textarea></label><label>صورة أو فيديو (اختياري)<input id="devBroadcastMedia" type="file" accept="image/*,video/*"></label><div id="devBroadcastMediaPreview" class="dev-broadcast-media-preview"></div><button id="devSendBroadcast" type="button">إرسال الرسالة للأعضاء</button><p id="devBroadcastState" class="dev-state"></p><div id="devBroadcastManagement" class="dev-question-answers"></div></section>
   </div><div class="dev-quickbar"><button id="devScrollTop" type="button" class="dev-top-button">↑ العودة للأعلى</button><button id="devClearLocalErrors" type="button" class="secondary">تنظيف سجل الأخطاء</button></div><button id="devLogout" class="dev-logout" type="button">تسجيل الخروج</button></div>`;
   document.querySelector(".app-shell")?.prepend(view);

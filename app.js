@@ -665,6 +665,9 @@ function setupMessageDecorationHold(){
 setupMessageDecorationHold();
 
 let stopMemberDailyQuestion=null,stopMemberDailyAnswers=null;
+const DAILY_REWARD_DELAY_MS=5*60*1000;
+function dailyRewardRevealAt(a){return (a?.createdAt?.toMillis?.()||0)+DAILY_REWARD_DELAY_MS;}
+function dailyRewardVisible(a){return Date.now()>=dailyRewardRevealAt(a);}
 function renderMemberDailyQuestion(questionDoc){
   const list=$("notificationsContent");if(!list||!currentUser)return;
   let host=$("memberDailyQuestion");
@@ -677,12 +680,23 @@ function renderMemberDailyQuestion(questionDoc){
   host.innerHTML=`<small class="daily-kicker">${en?"DAILY QUESTION ✨":"سؤال اليوم ✨"}${dateLabel?` · ${$safe(dateLabel)}`:""}</small><h3>${$safe(q.question||"")}</h3><form id="memberDailyAnswerForm"><textarea id="memberDailyAnswer" maxlength="1000" rows="2" placeholder="${en?"Write your answer…":"اكتب إجابتك هنا..."}" required></textarea><button type="submit">${en?"Send answer":"إرسال الإجابة"}</button><small class="daily-answer-state" id="memberDailyAnswerState"></small></form><div class="daily-member-feedback" id="memberDailyFeedback"></div><div class="daily-answer-wall" id="dailyAnswerWall"><strong>${en?"Members' answers":"إجابات الأعضاء"}</strong><div class="daily-answer-list" id="dailyAnswerList"><small>${en?"Loading answers…":"جاري تحميل الإجابات..."}</small></div></div><div class="daily-explanation-wrap"><button type="button" class="daily-explanation-trigger" id="dailyExplanationTrigger" aria-expanded="false" aria-label="${en?"Question explanation":"توضيح سؤال اليوم"}" ${explanation?"":"disabled"}>!</button><div class="daily-explanation-pop hidden" id="dailyExplanationPop" role="status">${$safe(explanation|| (en?"The explanation will be added soon.":"سيتم إضافة توضيح السؤال قريبًا."))}</div></div>`;
   const form=$("memberDailyAnswerForm"),answerInput=$("memberDailyAnswer"),state=$("memberDailyAnswerState"),feedback=$("memberDailyFeedback"),submit=form.querySelector('button[type="submit"]');
   const answerRef=doc(db,"dailyQuestions",id,"answers",currentUser.uid);
-  const showSavedAnswer=a=>{
-    answerInput.value=a.answer||"";answerInput.disabled=true;submit.disabled=true;submit.classList.add("hidden");
-    state.textContent=en?"Your answer has been submitted and cannot be edited.":"تم إرسال إجابتك، ومش هتقدر تعدّلها.";
+  let feedbackTimer=null;
+  const paintFeedback=a=>{
+    clearTimeout(feedbackTimer);
+    if(!dailyRewardVisible(a)){
+      feedback.textContent=en?"Your answer has been recorded ✅ Your result (⭐ or 🙊) will appear 5 minutes after you answered.":"تم تسجيل إجابتك ✅ هتظهر لك النتيجة (⭐ أو 🙊) بعد 5 دقايق من الإجابة.";
+      feedbackTimer=setTimeout(()=>{if(host.isConnected)paintFeedback(a);},Math.max(500,dailyRewardRevealAt(a)-Date.now()+300));
+      return;
+    }
     if(a.developerReaction==="star")feedback.textContent=en?"Correct answer ⭐":"إجابة صحيحة ⭐";
     else if(a.developerReaction==="wrong")feedback.textContent=en?"Incorrect answer 🙊":"إجابة خاطئة 🙊";
     else feedback.textContent=en?"Your answer has been recorded.":"تم تسجيل إجابتك.";
+  };
+  const showSavedAnswer=a=>{
+    a={...a,createdAt:a.createdAt||Timestamp.now()};
+    answerInput.value=a.answer||"";answerInput.disabled=true;submit.disabled=true;submit.classList.add("hidden");
+    state.textContent=en?"Your answer has been submitted and cannot be edited.":"تم إرسال إجابتك، ومش هتقدر تعدّلها.";
+    paintFeedback(a);
   };
   getDoc(answerRef).then(snap=>{if(!host.isConnected||$("memberDailyQuestion")!==host)return;if(snap.exists())showSavedAnswer(snap.data());}).catch(console.warn);
   form.onsubmit=async event=>{
@@ -690,17 +704,25 @@ function renderMemberDailyQuestion(questionDoc){
     submit.disabled=true;state.textContent=en?"Checking and sending…":"جارٍ فحص الإجابة وإرسالها...";
     const keywords=Array.isArray(q.keywords)&&q.keywords.length?q.keywords:(q.keyword?[q.keyword]:[]);
     const developerReaction=dailyAnswerMatchesKeywords(answer,keywords)?"star":"wrong";
-    try{await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile?.displayName||currentProfile?.username||currentUser.displayName||"عضو",answer,developerReaction,createdAt:serverTimestamp()});showSavedAnswer({answer,developerReaction});}
+    try{await setDoc(answerRef,{uid:currentUser.uid,displayName:currentProfile?.displayName||currentProfile?.username||currentUser.displayName||"عضو",answer,developerReaction,createdAt:serverTimestamp()});showSavedAnswer({answer,developerReaction,createdAt:Timestamp.now()});}
     catch(error){console.error("Daily question answer:",error);if(error.code==="permission-denied"){state.textContent=en?"An answer was already submitted for this question.":"أنت أرسلت إجابتك قبل كده، ومينفعش تعدّلها.";answerInput.disabled=true;submit.classList.add("hidden");}else{state.textContent=en?"Could not send your answer. Please try again.":"تعذر إرسال الإجابة. حاول مرة تانية.";submit.disabled=false;}}
   };
   const trigger=$("dailyExplanationTrigger"),pop=$("dailyExplanationPop");
   trigger?.addEventListener("click",()=>{const open=pop.classList.toggle("hidden")===false;trigger.setAttribute("aria-expanded",String(open));});
   if(stopMemberDailyAnswers){stopMemberDailyAnswers();stopMemberDailyAnswers=null;}
   const answerList=$("dailyAnswerList");
+  let wallTimer=null;
+  const paintWall=rows=>{
+    clearTimeout(wallTimer);
+    rows=rows.map(a=>({...a,createdAt:a.createdAt||Timestamp.now()}));
+    answerList.innerHTML=rows.length?rows.map(a=>{const shown=dailyRewardVisible(a);const isStar=a.developerReaction==="star";const reward=isStar?"⭐":"🙊";const label=isStar?(en?"Star":"نجمة"):(en?"Monkey":"قرد");const rewardHtml=shown?`<span class="daily-answer-reward" title="${label}" aria-label="${label}">${reward}</span>`:`<span class="daily-answer-reward is-pending" title="${en?"Result appears 5 minutes after answering":"النتيجة بتظهر بعد 5 دقايق من الإجابة"}" aria-label="${en?"Result pending":"النتيجة قيد الانتظار"}">⏳</span>`;return `<article class="daily-answer-item"><div class="daily-answer-person">${$safe(a.displayName|| (en?"Member":"عضو"))}</div><p>${$safe(a.answer||"")}</p>${rewardHtml}</article>`;}).join(""):`<small>${en?"No answers yet.":"لسه مفيش إجابات."}</small>`;
+    const waiting=rows.filter(a=>!dailyRewardVisible(a)).map(dailyRewardRevealAt);
+    if(waiting.length)wallTimer=setTimeout(()=>{if(host.isConnected&&$("memberDailyQuestion")===host)paintWall(rows);},Math.max(500,Math.min(...waiting)-Date.now()+300));
+  };
   stopMemberDailyAnswers=onSnapshot(collection(db,"dailyQuestions",id,"answers"),snap=>{
     if(!host.isConnected||$("memberDailyQuestion")!==host)return;
     const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt?.toMillis?.()||0)-(b.createdAt?.toMillis?.()||0));
-    answerList.innerHTML=rows.length?rows.map(a=>{const isStar=a.developerReaction==="star";const reward=isStar?"⭐":"🙊";const label=isStar?(en?"Star":"نجمة"):(en?"Monkey":"قرد");return `<article class="daily-answer-item"><div class="daily-answer-person">${$safe(a.displayName|| (en?"Member":"عضو"))}</div><p>${$safe(a.answer||"")}</p><span class="daily-answer-reward" title="${label}" aria-label="${label}">${reward}</span></article>`;}).join(""):`<small>${en?"No answers yet.":"لسه مفيش إجابات."}</small>`;
+    paintWall(rows);
   },error=>{console.warn("Daily answers visibility:",error);answerList.innerHTML=`<small>${en?"Answers are not available right now.":"تعذر عرض الإجابات حاليًا."}</small>`;});
 }
 function watchDailyQuestionForMembers(){
@@ -1947,7 +1969,7 @@ function messageNode(m){
   const soloEmojiClass=soloCustomEmoji?'solo-custom-emoji-message':(/^\p{Extended_Pictographic}(?:\uFE0F|\u200D|\p{Extended_Pictographic}|\p{Emoji_Modifier})*$/u.test(trimmedMessageText)&&[...trimmedMessageText].length<=8?( /^(?:❤️|♥️|💕|💗|💓|💖|💘|💝|💞|🩷|🧡|💛|💚|💙|💜|🖤|🤍|🤎|🩵|🩶|💟|❣️|❤️‍🔥|❤️‍🩹)+$/u.test(trimmedMessageText)?'solo-emoji-message solo-heart-message':'solo-emoji-message solo-static-emoji'):'' );
   const animatedSoloEmoji=(!soloCustomEmoji&&soloEmojiClass.startsWith("solo-emoji-message"))?notoAnimatedEmojiMarkup(trimmedMessageText):"";
   const messageTextMarkup=m.text?`<p class="${animatedSoloEmoji?"solo-emoji-message solo-static-emoji":soloEmojiClass} message-bidi-text" dir="auto" style="unicode-bidi:plaintext;text-align:start">${animatedSoloEmoji||renderMessageTextMarkup(m.text)}</p>`:"";
-  const content=(m.mediaType==="video"&&m.mediaUrl)?`<div class="message-media-content">${messageTextMarkup}<div class="bubble-video-player" data-video-player><video class="message-video" src="${$safe(m.mediaUrl)}" playsinline preload="none"></video><button class="bubble-video-play" type="button" aria-label="تشغيل الفيديو">▶</button><div class="bubble-video-controls"><button class="bubble-video-toggle" type="button" aria-label="تشغيل أو إيقاف">▶</button><span class="bubble-video-current">0:00</span><input class="bubble-video-seek" type="range" min="0" max="1000" value="0" aria-label="موضع الفيديو"><span class="bubble-video-duration">0:00</span><button class="bubble-video-mute" type="button" aria-label="كتم الصوت">🔊</button><button class="bubble-video-speed" type="button" aria-label="سرعة التشغيل">1x</button><button class="bubble-video-fullscreen" type="button" aria-label="تكبير الفيديو" title="تكبير">⛶</button><button class="bubble-video-download" type="button" aria-label="تحميل الفيديو" title="تحميل الفيديو">↓</button></div><div class="bubble-video-error hidden">تعذر تشغيل الفيديو</div></div></div>`:(Array.isArray(m.mediaItems)&&m.mediaItems.length)?`<div class="message-media-content"><div class="message-photo-grid count-${Math.min(m.mediaItems.length,4)}" aria-label="مجموعة صور قابلة للتمرير">${m.mediaItems.map((item,index)=>`<button class="message-image-link" type="button" data-photo-index="${index}" aria-label="فتح الصورة ${index+1} من ${m.mediaItems.length}">${item.type==="video"?`<video class="message-photo message-gallery-video" src="${$safe(item.url)}" playsinline preload="none" controls></video>`:`<img class="message-photo" src="${$safe(item.url)}" alt="صورة مرسلة" loading="lazy" decoding="async">`}</button>`).join("")}</div>${messageTextMarkup}</div>`:(m.imageUrl||m.mediaUrl)?`<div class="message-media-content"><button class="message-image-link" type="button" aria-label="فتح الصورة"><img class="message-photo" src="${$safe(m.imageUrl||m.mediaUrl)}" alt="وسائط مرسلة" loading="lazy" decoding="async"></button>${messageTextMarkup}</div>`:m.sticker?`<img class="sticker-image" src="${$safe(m.sticker)}" alt="ملصق">`:messageTextMarkup;
+  const content=(m.mediaType==="video"&&m.mediaUrl)?`<div class="message-media-content">${messageTextMarkup}<div class="bubble-video-player" data-video-player><video class="message-video" src="${$safe(m.mediaUrl)}" playsinline preload="none"></video><button class="bubble-video-play" type="button" aria-label="تشغيل الفيديو">▶</button><div class="bubble-video-controls"><button class="bubble-video-toggle" type="button" aria-label="تشغيل أو إيقاف">▶</button><span class="bubble-video-current">0:00</span><input class="bubble-video-seek" type="range" min="0" max="1000" value="0" aria-label="موضع الفيديو"><span class="bubble-video-duration">0:00</span><button class="bubble-video-mute" type="button" aria-label="كتم الصوت">🔊</button><button class="bubble-video-speed" type="button" aria-label="سرعة التشغيل">1x</button><button class="bubble-video-fullscreen" type="button" aria-label="تكبير الفيديو" title="تكبير">⛶</button><button class="bubble-video-download" type="button" aria-label="تحميل الفيديو" title="تحميل الفيديو">↓</button></div><div class="bubble-video-error hidden">تعذر تشغيل الفيديو</div></div></div>`:(Array.isArray(m.mediaItems)&&m.mediaItems.length)?`<div class="message-media-content"><div class="message-photo-grid album count-${Math.min(m.mediaItems.length,4)}" data-total="${m.mediaItems.length}" aria-label="مجموعة صور">${m.mediaItems.slice(0,4).map((item,index)=>`<button class="message-image-link" type="button" data-photo-index="${index}" aria-label="فتح الصورة ${index+1} من ${m.mediaItems.length}">${item.type==="video"?`<video class="message-photo message-gallery-video" src="${$safe(item.url)}" playsinline preload="none" controls></video>`:`<img class="message-photo" src="${$safe(item.url)}" alt="صورة مرسلة" loading="lazy" decoding="async">`}${(index===3&&m.mediaItems.length>4)?`<span class="album-more" aria-hidden="true">+${m.mediaItems.length-4}</span>`:""}</button>`).join("")}</div>${messageTextMarkup}</div>`:(m.imageUrl||m.mediaUrl)?`<div class="message-media-content"><button class="message-image-link" type="button" aria-label="فتح الصورة"><img class="message-photo" src="${$safe(m.imageUrl||m.mediaUrl)}" alt="وسائط مرسلة" loading="lazy" decoding="async"></button>${messageTextMarkup}</div>`:m.sticker?`<img class="sticker-image" src="${$safe(m.sticker)}" alt="ملصق">`:messageTextMarkup;
   const reactions=Object.entries(m.reactions||{}).filter(([k,v])=>Array.isArray(v)&&v.length).map(([emoji,uids])=>{
     const people=uids.map(uid=>{
       const person=uid===currentUser.uid?currentProfile:(userProfiles.get(uid)||{});
@@ -1991,7 +2013,7 @@ function messageNode(m){
       .catch(err=>console.warn("Envelope state update failed:",err));
   });
 
-  row.querySelectorAll('.message-image-link').forEach((button,index)=>button.addEventListener('click',()=>openImageLightbox(m.mediaItems?.[index]?.url||m.imageUrl||m.mediaUrl)));
+  row.querySelectorAll('.message-image-link').forEach((button,index)=>button.addEventListener('click',()=>{if(Array.isArray(m.mediaItems)&&m.mediaItems.length){const item=m.mediaItems[index];if(!item||item.type==="video")return;const images=m.mediaItems.filter(x=>x&&x.type!=="video").map(x=>x.url);openImageLightbox(item.url,images,Math.max(0,images.indexOf(item.url)));return;}openImageLightbox(m.imageUrl||m.mediaUrl);}));
   const videoPlayer=row.querySelector('[data-video-player]');
   if(videoPlayer){const video=videoPlayer.querySelector('video'),play=videoPlayer.querySelector('.bubble-video-play'),toggle=videoPlayer.querySelector('.bubble-video-toggle'),seek=videoPlayer.querySelector('.bubble-video-seek'),current=videoPlayer.querySelector('.bubble-video-current'),duration=videoPlayer.querySelector('.bubble-video-duration'),full=videoPlayer.querySelector('.bubble-video-fullscreen'),mute=videoPlayer.querySelector('.bubble-video-mute'),speed=videoPlayer.querySelector('.bubble-video-speed'),error=videoPlayer.querySelector('.bubble-video-error');const download=videoPlayer.querySelector('.bubble-video-download');
     const fmt=t=>{if(!Number.isFinite(t))return '0:00';const mm=Math.floor(t/60),ss=Math.floor(t%60);return `${mm}:${String(ss).padStart(2,'0')}`};
@@ -2044,6 +2066,7 @@ async function forwardMessageTo(message,target){
   if(message.text)payload.text=message.text;
   if(mediaUrl)payload.mediaUrl=mediaUrl;
   if(mediaType)payload.mediaType=mediaType;
+  if(Array.isArray(message.mediaItems)&&message.mediaItems.length){payload.mediaItems=message.mediaItems;payload.mediaGroup=true;if(!payload.mediaUrl){payload.mediaUrl=message.mediaItems[0].url;payload.mediaType='image';}}
   if(message.sticker)payload.sticker=message.sticker;
   if(message.decoration){payload.decoration=message.decoration;if(message.decoration==='envelope')payload.envelopeOpened=!!message.envelopeOpened;}
   const sent=await addDoc(collection(db,'threads',destinationId,'messages'),payload);
@@ -2293,7 +2316,10 @@ $("messageForm").addEventListener("submit",async e=>{
   const tid=activeThreadId(),file=files[0]||selectedChatMediaFile;
   // A lone slash opens the picker but is not a message or bot request.
   if(text==='/'&&!files.length&&!selectedChatMediaFile){commandMenu?.classList.remove('hidden');return;}
+  let lockedOut=false,ownsLock=false;
+  if(files.length||selectedChatMediaFile){if(window.__bubbleMediaSending)lockedOut=true;else{window.__bubbleMediaSending=true;ownsLock=true;}}
   try{
+    if(lockedOut)return;
     if(!editingId && isGroup() && (/^\//.test(text) || /^\.كت(?:\s|$)/u.test(text) || /^\.?(?:سنو|نيرو)\s+(?:حضن|كف)(?:\s|$)/u.test(text)) && !files.length && !selectedChatMediaFile){
       const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";
       await sendSnowballCommand(text.replace(/^\.كت/u,'/كت').replace(/^\.(سنو|نيرو)\s+/u,'/$1 ').replace(/^سنو\s+/u,'/سنو ').replace(/^نيرو\s+/u,'/نيرو '),tid);input.value="";input.style.height="auto";commandMenu?.classList.add('hidden');playSound("messageSound");return;
@@ -2303,9 +2329,9 @@ $("messageForm").addEventListener("submit",async e=>{
       await updateDoc(doc(db,"threads",tid,"messages",editingId),{text,edited:true,editedAt:serverTimestamp()});editingId=null;
     }else{
       let mediaUrl=null,mediaType=null,mediaItems=[];
-      if(files.length>1){const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";for(const selectedFile of files){const url=await uploadChatMedia(selectedFile);mediaItems.push({url,type:selectedFile.type.startsWith("video/")?"video":"image",name:selectedFile.name});}}
-      else if(file){const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";mediaUrl=await uploadChatMedia(file);mediaType=file.type.startsWith("video/")?"video":"image";}
-      const mentionMode=isGroup()?( /(^|\s)@everyone\b/i.test(text)?"everyone":/(^|\s)@here\b/i.test(text)?"here":""):"";const payload={...(text?{text}:{}),...(mediaUrl?{mediaUrl,mediaType}:{}),...(mediaItems.length?{mediaItems,mediaType:"images"}:{}),...(mentionMode?{mentionMode}:{}),...(isGroup()?{mentionTargets:(GROUP.participants||[]).filter(id=>{const p=userProfiles.get(id);if(mentionMode==="everyone")return true;if(mentionMode==="here")return !!p&&presenceInfo(p).online;return !!p&&text.toLowerCase().includes("@"+String(p.displayName||p.username||"").toLowerCase());})}:{}),senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp()};
+      if(files.length>1){const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";mediaItems=await uploadSelectedMediaBatch(files);}
+      else if(file){const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=true;sendButton.textContent="…";mediaUrl=(await uploadSelectedMediaBatch([file]))[0].url;mediaType=file.type.startsWith("video/")?"video":"image";}
+      const mentionMode=isGroup()?( /(^|\s)@everyone\b/i.test(text)?"everyone":/(^|\s)@here\b/i.test(text)?"here":""):"";const payload={...(text?{text}:{}),...(mediaUrl?{mediaUrl,mediaType}:{}),...(mediaItems.length?{mediaItems,mediaUrl:mediaItems[0].url,mediaType:mediaItems[0].type==="video"?"video":"image",mediaGroup:true}:{}),...(mentionMode?{mentionMode}:{}),...(isGroup()?{mentionTargets:(GROUP.participants||[]).filter(id=>{const p=userProfiles.get(id);if(mentionMode==="everyone")return true;if(mentionMode==="here")return !!p&&presenceInfo(p).online;return !!p&&text.toLowerCase().includes("@"+String(p.displayName||p.username||"").toLowerCase());})}:{}),senderId:currentUser.uid,senderName:currentProfile.displayName||currentProfile.username,senderColor:colorOf(currentProfile),senderPhotoURL:currentProfile.photoURL||"",deliveredBy:[],readBy:[],createdAt:serverTimestamp()};
       if(selectedMessageDecoration)payload.decoration=selectedMessageDecoration;
       if(replyTarget)payload.replyTo=buildReplyReference(replyTarget);
       const repliedToSnowBall=!!(replyTarget&&(replyTarget.senderId==="snowball-bot"||replyTarget.bot===true));
@@ -2318,9 +2344,9 @@ $("messageForm").addEventListener("submit",async e=>{
     input.value="";input.style.height="auto";selectedMessageDecoration="";updateDecorationButton();replyTarget=null;$("replyPreview").classList.add("hidden");clearSelectedChatMedia();
     updateDoc(doc(db,"threads",tid),{updatedAt:serverTimestamp()}).catch(error=>console.warn("Thread timestamp sync pending:",error));
   }catch(err){console.error(err);toast(err.message||"تعذر حفظ الرسالة. راجع قواعد Firestore");}
-  finally{const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=false;sendButton.textContent="➤";}
+  finally{if(ownsLock)window.__bubbleMediaSending=false;if(!lockedOut){const sendButton=$("messageForm").querySelector('.send-btn');sendButton.disabled=false;sendButton.textContent="➤";}}
 });
-function buildReplyReference(m){const isEnvelope=m.decoration==="envelope";return {id:m.id,text:isEnvelope&&!m.envelopeOpened?"":(m.text||""),sticker:m.sticker||"",imageUrl:m.imageUrl||(m.mediaType==="image"?m.mediaUrl||"":""),mediaType:m.mediaType||(m.imageUrl?"image":""),decoration:m.decoration||"",envelopeOpened:!!m.envelopeOpened,senderName:m.senderName||"صديق",mentionTargets:Array.isArray(m.mentionTargets)?m.mentionTargets:[],mentionMode:m.mentionMode||""};}
+function buildReplyReference(m){const isEnvelope=m.decoration==="envelope";return {id:m.id,text:isEnvelope&&!m.envelopeOpened?"":(m.text||""),sticker:m.sticker||"",imageUrl:m.imageUrl||(m.mediaType==="image"?m.mediaUrl||"":"")||(Array.isArray(m.mediaItems)?(m.mediaItems.find(x=>x?.type!=="video")?.url||""):""),mediaType:m.mediaType||(m.imageUrl?"image":""),decoration:m.decoration||"",envelopeOpened:!!m.envelopeOpened,senderName:m.senderName||"صديق",mentionTargets:Array.isArray(m.mentionTargets)?m.mentionTargets:[],mentionMode:m.mentionMode||""};}
 $("chatSearchToggle")?.addEventListener("click",()=>{
   const panel=$("chatSearchPanel");const opening=panel.classList.contains("hidden");
   panel.classList.toggle("hidden",!opening);closeChatToolsMenu();
@@ -2392,16 +2418,45 @@ function startSharedCustomEmojiListener(){
  },err=>{console.warn('Custom emojis listener failed:',err);toast('تعذر تحميل الإيموجيات المخصصة')});
 }
 function positionCustomEmojiTray(){
- const tray=$('customEmojiTray'),composer=$('messageForm');
- if(!tray||tray.classList.contains('hidden')||!composer)return;
+ // Positions BOTH the emoji and sticker trays inside the actual chat pane (works with the sidebar open or collapsed).
+ const composer=$('messageForm');if(!composer)return;
+ const trays=[$('customEmojiTray'),$('stickerTray')].filter(t=>t&&!t.classList.contains('hidden'));
+ if(!trays.length)return;
  const rect=composer.getBoundingClientRect();
- const viewportH=window.visualViewport?.height||window.innerHeight;
- const bottom=Math.max(8,viewportH-rect.top+8);
- tray.style.setProperty('--custom-emoji-tray-bottom',`${bottom}px`);
+ if(!rect.width)return;
+ const vw=document.documentElement.clientWidth||window.innerWidth;
+ const vh=window.visualViewport?.height||window.innerHeight;
+ const pane=($('activeChat')||composer).getBoundingClientRect();
+ const gap=8;
+ const left=Math.max(6,rect.left+6);
+ const width=Math.max(220,Math.min(rect.width-12,vw-left-6));
+ const bottom=Math.max(gap,vh-rect.top+gap);
+ const room=rect.top-Math.max(pane.top,0)-72;
+ const maxH=Math.max(150,Math.min(room,460));
+ trays.forEach(tray=>{
+  const st=tray.style,imp=(k,v)=>st.setProperty(k,v,'important');
+  // An ancestor with transform/filter/contain makes position:fixed relative to IT, not the screen.
+  // Measure the real origin (left:0 / bottom:0) and offset from there so the tray lands inside the chat pane.
+  imp('transform','none');imp('animation','none');
+  imp('right','auto');imp('top','auto');imp('left','0px');imp('bottom','0px');
+  imp('width',`${Math.round(width)}px`);imp('max-width',`${Math.round(vw-gap*2)}px`);imp('max-height',`${Math.round(maxH)}px`);imp('overflow-x','hidden');
+  const origin=tray.getBoundingClientRect();
+  imp('left',`${Math.round(left-origin.left)}px`);
+  imp('bottom',`${Math.round(origin.bottom-(rect.top-gap))}px`);
+  st.removeProperty('transform');st.removeProperty('animation');
+ });
+ $('customEmojiTray')?.style.setProperty('--custom-emoji-tray-bottom',`${bottom}px`);
 }
 window.addEventListener('resize',positionCustomEmojiTray);
 window.visualViewport?.addEventListener('resize',positionCustomEmojiTray);
 $('messageInput')?.addEventListener('input',()=>{if(!$('customEmojiTray')?.classList.contains('hidden'))positionCustomEmojiTray();});
+(()=>{const schedule=()=>requestAnimationFrame(positionCustomEmojiTray);
+ const composer=$('messageForm');
+ if(window.ResizeObserver){const ro=new ResizeObserver(schedule);if(composer)ro.observe(composer);const pane=$('activeChat');if(pane)ro.observe(pane);}
+ if(window.MutationObserver)[$('customEmojiTray'),$('stickerTray')].forEach(t=>{if(t)new MutationObserver(schedule).observe(t,{attributes:true,attributeFilter:['class']});});
+ document.querySelector('.chat-view')?.addEventListener('transitionend',e=>{if(e.target===e.currentTarget)schedule();});
+ window.addEventListener('orientationchange',()=>setTimeout(schedule,250));
+})();
 function renderCustomEmojiTray(){
  const tray=$('customEmojiTray');if(!tray)return;
  const canDelete=SHARED_EMOJI_ADMINS.includes(currentUser?.uid);
@@ -2525,14 +2580,14 @@ function openGroupSettings(){
   $("groupSettingsError").textContent="";renderGroupMembers();syncGroupAdminFields();$("groupSettingsModal").classList.remove("hidden");
 }
 
-document.addEventListener("click",event=>{if(event.target.closest("[data-open-active-bot-profile]"))openPublicProfile(activeBotProfile());});
+document.addEventListener("click",event=>{if(event.target.closest("[data-open-active-bot-profile]"))openPublicProfile(activeBotProfile());const botBtn=event.target.closest("[data-open-bot-profile]");if(botBtn)openPublicProfile(botBtn.dataset.openBotProfile==="neru"?neruProfile():snowballProfile());});
 let lastRenderedBotKind=activeBotKind();
 setInterval(()=>{const next=activeBotKind();if(next!==lastRenderedBotKind){lastRenderedBotKind=next;if(isGroup())renderGroupMembers();if(commandMenu)commandMenu.classList.add("hidden");}},15000);
 function renderGroupMembers(){
   const list=$("groupMembersList");if(!list)return;
   const isAdmin=isCurrentGroupAdmin();
   const activeBot=activeBotProfile(),botKind=activeBotKind();
-  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{id:uid},admin=activeGroupMeta.admins.includes(uid),label=activeGroupMeta.nicknames?.[uid]||person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row group-member-profile-target" data-open-member-profile="${$safe(uid)}" role="button" tabindex="0" aria-label="فتح الملف الشخصي لـ ${$safe(label)}"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("")+`<button type="button" class="group-member-row snowball-member-row" data-open-active-bot-profile><span class="group-member-avatar"><img src="${$safe(activeBot.photoURL)}" alt=""></span><span class="group-member-identity"><strong>${$safe(activeBot.displayName)}</strong><small>متصل الآن</small></span><small class="group-role-pill">روبوت</small></button>`;
+  list.innerHTML=GROUP.participants.map(uid=>{const person=userProfiles.get(uid)||{id:uid},admin=activeGroupMeta.admins.includes(uid),label=activeGroupMeta.nicknames?.[uid]||person.displayName||person.username||"عضو",photo=person.photoURL;return `<div class="group-member-row group-member-profile-target" data-open-member-profile="${$safe(uid)}" role="button" tabindex="0" aria-label="فتح الملف الشخصي لـ ${$safe(label)}"><span class="group-member-avatar">${photo?`<img src="${$safe(photo)}" alt="">`:$safe(label.slice(0,1))}</span><span class="group-member-identity"><strong>${nameMarkup(label,person)}</strong><small>${admin?"مسؤول المجموعة":"عضو"}</small></span>${isAdmin&&uid!==currentUser.uid&&uid!=="akY0uToWRiOIC6cibQO2rx4nt3f2"?`<button type="button" data-role-uid="${$safe(uid)}">${admin?"إزالة المسؤول":"تعيين مسؤول"}</button>`:`<small class="group-role-pill">${admin?"مسؤول":"عضو"}</small>`}</div>`}).join("")+[snowballProfile(),neruProfile()].map(bot=>`<button type="button" class="group-member-row snowball-member-row" data-open-bot-profile="${bot.id==="neru-bot"?"neru":"snowball"}"><span class="group-member-avatar"><img src="${$safe(bot.photoURL)}" alt=""></span><span class="group-member-identity"><strong>${$safe(bot.displayName)}</strong><small>متصل الآن</small></span><small class="group-role-pill">روبوت</small></button>`).join("");
   list.querySelectorAll("[data-role-uid]").forEach(button=>button.addEventListener("click",event=>{event.stopPropagation();const uid=button.dataset.roleUid;if(uid==="akY0uToWRiOIC6cibQO2rx4nt3f2")return;activeGroupMeta.admins=activeGroupMeta.admins.includes(uid)?activeGroupMeta.admins.filter(x=>x!==uid):[...activeGroupMeta.admins,uid];renderGroupMembers();}));
   list.querySelectorAll("[data-open-member-profile]").forEach(row=>{const open=()=>{const uid=row.dataset.openMemberProfile,person=userProfiles.get(uid)||{id:uid,displayName:row.querySelector(".group-member-identity strong")?.textContent||"عضو"};openPublicProfile({...person,id:person.id||uid});};row.addEventListener("click",event=>{if(event.target.closest("button[data-role-uid]"))return;open();});row.addEventListener("keydown",event=>{if(event.target!==row)return;if(event.key==="Enter"||event.key===" "){event.preventDefault();open();}});});
 }
@@ -2993,8 +3048,16 @@ $("themeToggle")?.addEventListener("click",()=>{
 let lightboxScale=1,lightboxX=0,lightboxY=0,lightboxPointers=new Map(),lightboxGesture=null;
 function paintLightbox(){const image=$("lightboxImage");if(!image)return;image.style.transform=`translate3d(${lightboxX}px,${lightboxY}px,0) scale(${lightboxScale})`;image.classList.toggle("is-zoomed",lightboxScale>1.02);}
 function resetLightboxZoom(){lightboxScale=1;lightboxX=0;lightboxY=0;lightboxPointers.clear();lightboxGesture=null;paintLightbox();}
-function openImageLightbox(url){if(!url)return;resetLightboxZoom();const image=$("lightboxImage"),modal=$("imageLightbox"),card=document.querySelector(".image-lightbox-card");image.onload=()=>{card?.classList.toggle("is-portrait",image.naturalHeight>image.naturalWidth*1.15);};image.src=url;$("downloadLightboxImage").href=url.includes("res.cloudinary.com")?url.replace("/upload/","/upload/fl_attachment/"):url;modal.classList.remove("hidden");}
-function closeImageLightbox(){$("imageLightbox").classList.add("hidden");$("lightboxImage").removeAttribute("src");resetLightboxZoom();}
+let lightboxList=[],lightboxIndex=0;
+function paintLightboxNav(){const many=lightboxList.length>1;$("lightboxPrev")?.classList.toggle("hidden",!many||lightboxIndex<=0);$("lightboxNext")?.classList.toggle("hidden",!many||lightboxIndex>=lightboxList.length-1);const c=$("lightboxCounter");if(c){c.classList.toggle("hidden",!many);c.textContent=`${lightboxIndex+1} / ${lightboxList.length}`;}}
+function showLightboxAt(index){const url=lightboxList[index];if(!url)return;lightboxIndex=index;resetLightboxZoom();const image=$("lightboxImage"),card=document.querySelector(".image-lightbox-card");image.onload=()=>{card?.classList.toggle("is-portrait",image.naturalHeight>image.naturalWidth*1.15);};image.src=url;$("downloadLightboxImage").href=url.includes("res.cloudinary.com")?url.replace("/upload/","/upload/fl_attachment/"):url;[index-1,index+1].forEach(n=>{if(lightboxList[n]){const pre=new Image();pre.decoding="async";pre.src=lightboxList[n];}});paintLightboxNav();}
+function stepLightbox(delta){const next=lightboxIndex+delta;if(next<0||next>=lightboxList.length)return;showLightboxAt(next);}
+function openImageLightbox(url,list,index){if(!url)return;lightboxList=Array.isArray(list)&&list.length?list.slice():[url];const start=Number.isInteger(index)&&index>=0&&index<lightboxList.length?index:Math.max(0,lightboxList.indexOf(url));$("imageLightbox").classList.remove("hidden");showLightboxAt(start);}
+function closeImageLightbox(){$("imageLightbox").classList.add("hidden");$("lightboxImage").removeAttribute("src");lightboxList=[];lightboxIndex=0;paintLightboxNav();resetLightboxZoom();}
+$("lightboxPrev")?.addEventListener("click",()=>stepLightbox(-1));
+$("lightboxNext")?.addEventListener("click",()=>stepLightbox(1));
+document.addEventListener("keydown",e=>{const modal=$("imageLightbox");if(!modal||modal.classList.contains("hidden"))return;if(e.key==="Escape")closeImageLightbox();else if(e.key==="ArrowLeft")stepLightbox(1);else if(e.key==="ArrowRight")stepLightbox(-1);});
+(()=>{const image=$("lightboxImage");if(!image)return;let start=null;image.addEventListener("pointerdown",e=>{start=lightboxPointers.size<=1?{x:e.clientX,y:e.clientY}:null;});image.addEventListener("pointermove",()=>{if(lightboxPointers.size>1)start=null;});image.addEventListener("pointerup",e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;if(lightboxScale>1.02||lightboxList.length<2)return;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)stepLightbox(dx<0?1:-1);});image.addEventListener("pointercancel",()=>{start=null;});})();
 $("closeImageLightbox")?.addEventListener("click",closeImageLightbox);
 $("imageLightbox")?.addEventListener("click",e=>{if(e.target===$("imageLightbox"))closeImageLightbox()});
 (()=>{
@@ -3075,9 +3138,32 @@ async function uploadChatMedia(file){
  const endpoint=isVideo?"video":"image";const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${endpoint}/upload`,{method:"POST",body:fd});
  const data=await response.json();if(!response.ok||!data.secure_url)throw new Error(data?.error?.message||"فشل رفع الوسائط");return data.secure_url;
 }
+// ===== Bubble: tracked media uploads (progress / cancel / retry / light compression) =====
+const chatUploadState=new WeakMap();
+const chatUploadCtl={cancelled:false,xhrs:new Set(),active:false};
+function chatUploadInfo(file){let st=chatUploadState.get(file);if(!st){st={status:"idle",progress:0,url:"",error:""};chatUploadState.set(file,st);}return st;}
+function paintChatUploadTile(file){const host=$("chatAttachmentPreview");if(!host)return;const idx=selectedChatMediaFiles.indexOf(file);if(idx<0)return;const tile=host.querySelectorAll(".chat-attachment-tile")[idx];if(!tile)return;const st=chatUploadInfo(file);tile.dataset.upload=st.status;let badge=tile.querySelector(".chat-upload-badge");if(!badge){badge=document.createElement("div");badge.className="chat-upload-badge";badge.innerHTML='<span class="chat-upload-text"></span><i class="chat-upload-bar"><b></b></i>';tile.append(badge);}badge.querySelector(".chat-upload-text").textContent=st.status==="uploading"?`${Math.round(st.progress)}%`:st.status==="done"?"✓":st.status==="failed"?"↻ فشل":"";badge.querySelector(".chat-upload-bar b").style.width=`${st.status==="done"?100:st.progress}%`;}
+function updateChatUploadControls(){const b=$("chatAttachmentPreview")?.querySelector(".chat-upload-cancel");if(b)b.classList.toggle("hidden",!chatUploadCtl.active);}
+function cancelChatUploads(){chatUploadCtl.cancelled=true;[...chatUploadCtl.xhrs].forEach(x=>{try{x.abort()}catch(_){}});}
+async function maybeCompressChatImage(file){try{if(!/^image\/jpeg$/i.test(file.type)||file.size<900*1024)return file;const bmp=await createImageBitmap(file);const scale=Math.min(1,2560/Math.max(bmp.width,bmp.height));if(scale===1&&file.size<2.5*1024*1024){bmp.close?.();return file;}const canvas=document.createElement("canvas");canvas.width=Math.round(bmp.width*scale);canvas.height=Math.round(bmp.height*scale);canvas.getContext("2d").drawImage(bmp,0,0,canvas.width,canvas.height);bmp.close?.();const blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",.88));canvas.width=canvas.height=0;if(!blob||blob.size>=file.size)return file;return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg",lastModified:file.lastModified});}catch(_){return file;}}
+function cloudinaryXhrUpload(file,isVideo,onProgress){return new Promise((resolve,reject)=>{const fd=new FormData();fd.append("file",file);fd.append("upload_preset",CLOUDINARY_UPLOAD_PRESET);fd.append("folder","chat-assets/messages");const xhr=new XMLHttpRequest();chatUploadCtl.xhrs.add(xhr);xhr.open("POST",`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${isVideo?"video":"image"}/upload`);xhr.upload.onprogress=e=>{if(e.lengthComputable)onProgress?.(e.loaded/e.total*100);};const fail=(message,extra)=>{chatUploadCtl.xhrs.delete(xhr);const err=new Error(message);Object.assign(err,extra);reject(err);};xhr.onload=()=>{chatUploadCtl.xhrs.delete(xhr);let data={};try{data=JSON.parse(xhr.responseText||"{}")}catch(_){}if(xhr.status>=200&&xhr.status<300&&data.secure_url)resolve(data.secure_url);else fail(data?.error?.message||"فشل رفع الوسائط",{retryable:xhr.status>=500||xhr.status===0});};xhr.onerror=()=>fail("تعذر الاتصال أثناء الرفع",{retryable:true});xhr.ontimeout=()=>fail("انتهت مهلة الرفع",{retryable:true});xhr.onabort=()=>fail("تم إلغاء الرفع",{cancelled:true});xhr.send(fd);});}
+async function uploadSelectedMediaBatch(files){chatUploadCtl.cancelled=false;chatUploadCtl.active=true;updateChatUploadControls();const results=new Array(files.length);let next=0,failed=0;
+ const worker=async()=>{while(!chatUploadCtl.cancelled){const i=next++;if(i>=files.length)return;const file=files[i],st=chatUploadInfo(file),isVideo=file.type.startsWith("video/");
+  if(st.status==="done"&&st.url){results[i]={url:st.url,type:isVideo?"video":"image",name:file.name};continue;}
+  try{st.status="uploading";st.progress=0;st.error="";paintChatUploadTile(file);
+   if(isVideo&&await getVideoDuration(file)>60)throw new Error("مدة الفيديو لازم تكون 60 ثانية أو أقل");
+   const toSend=isVideo?file:await maybeCompressChatImage(file);let url;
+   for(let attempt=0;;attempt++){try{url=await cloudinaryXhrUpload(toSend,isVideo,p=>{st.progress=p;paintChatUploadTile(file);});break;}catch(err){if(err.cancelled||!err.retryable||attempt>=1)throw err;st.progress=0;}}
+   st.status="done";st.url=url;st.progress=100;paintChatUploadTile(file);results[i]={url,type:isVideo?"video":"image",name:file.name};
+  }catch(err){if(err.cancelled){st.status="idle";st.progress=0;}else{st.status="failed";st.error=err.message;failed++;}paintChatUploadTile(file);}
+ }};
+ try{await Promise.all(Array.from({length:Math.min(3,files.length)},worker));}finally{chatUploadCtl.active=false;chatUploadCtl.xhrs.clear();updateChatUploadControls();}
+ if(chatUploadCtl.cancelled){const e=new Error("تم إلغاء الرفع");e.cancelled=true;throw e;}
+ if(failed)throw new Error(failed===files.length?"فشل رفع الصور. تأكد من الاتصال واضغط إرسال للمحاولة مرة أخرى":`فشل رفع ${failed} من ${files.length}. اضغط إرسال لإعادة محاولة الفاشل فقط`);
+ return results;}
 $("imageMessageBtn")?.addEventListener("click",()=>{$("composerMediaMenu")?.classList.add("hidden");$("composerMediaToggle")?.setAttribute("aria-expanded","false");$("imageMessageInput").click()});
 function clearSelectedChatMedia(){selectedChatMediaFile=null;selectedChatMediaFiles=[];selectedChatMediaUrls.forEach(url=>URL.revokeObjectURL(url));selectedChatMediaUrls=[];selectedChatMediaUrl=null;const host=$("chatAttachmentPreview");if(host){host.classList.add("hidden");host.innerHTML="";}const input=$("imageMessageInput");if(input)input.value="";}
-function showSelectedChatMedia(files){selectedChatMediaFiles=files.slice();selectedChatMediaFile=files[0]||null;selectedChatMediaUrls.forEach(url=>URL.revokeObjectURL(url));selectedChatMediaUrls=files.map(file=>URL.createObjectURL(file));selectedChatMediaUrl=selectedChatMediaUrls[0]||null;const host=$("chatAttachmentPreview");if(!host)return;host.innerHTML="";const gallery=document.createElement("div");gallery.className="chat-attachment-gallery";files.forEach((file,index)=>{const tile=document.createElement("div");tile.className="chat-attachment-tile";const media=file.type.startsWith("video/")?document.createElement("video"):document.createElement("img");media.src=selectedChatMediaUrls[index];media.className="chat-attachment-thumb";if(media.tagName==="VIDEO"){media.muted=true;media.playsInline=true;media.preload="metadata";}tile.append(media);const remove=document.createElement("button");remove.type="button";remove.className="chat-attachment-remove";remove.textContent="×";remove.setAttribute("aria-label","إزالة هذه الصورة");remove.addEventListener("click",ev=>{ev.stopPropagation();const next=selectedChatMediaFiles.filter((_,i)=>i!==index);if(!next.length){clearSelectedChatMedia();return;}showSelectedChatMedia(next);});tile.append(remove);if(index===0)tile.classList.add("is-active");tile.addEventListener("click",ev=>{if(ev.target===remove)return;gallery.querySelectorAll(".is-active").forEach(n=>n.classList.remove("is-active"));tile.classList.add("is-active");});gallery.append(tile);});host.append(gallery);host.classList.remove("hidden");}
+function showSelectedChatMedia(files){selectedChatMediaFiles=files.slice();selectedChatMediaFile=files[0]||null;selectedChatMediaUrls.forEach(url=>URL.revokeObjectURL(url));selectedChatMediaUrls=files.map(file=>URL.createObjectURL(file));selectedChatMediaUrl=selectedChatMediaUrls[0]||null;const host=$("chatAttachmentPreview");if(!host)return;host.innerHTML="";const gallery=document.createElement("div");gallery.className="chat-attachment-gallery";files.forEach((file,index)=>{const tile=document.createElement("div");tile.className="chat-attachment-tile";const media=file.type.startsWith("video/")?document.createElement("video"):document.createElement("img");media.src=selectedChatMediaUrls[index];media.className="chat-attachment-thumb";if(media.tagName==="VIDEO"){media.muted=true;media.playsInline=true;media.preload="metadata";}tile.append(media);const remove=document.createElement("button");remove.type="button";remove.className="chat-attachment-remove";remove.textContent="×";remove.setAttribute("aria-label","إزالة هذه الصورة");remove.addEventListener("click",ev=>{ev.stopPropagation();if(chatUploadCtl.active)return toast("انتظر انتهاء الرفع أو ألغِه");const next=selectedChatMediaFiles.filter((_,i)=>i!==index);if(!next.length){clearSelectedChatMedia();return;}showSelectedChatMedia(next);});tile.append(remove);if(index===0)tile.classList.add("is-active");tile.addEventListener("click",ev=>{if(ev.target===remove)return;gallery.querySelectorAll(".is-active").forEach(n=>n.classList.remove("is-active"));tile.classList.add("is-active");});gallery.append(tile);});host.append(gallery);if(!files.some(f=>f.type.startsWith("video/"))&&files.length<10){const add=document.createElement("button");add.type="button";add.className="chat-attachment-add";add.setAttribute("aria-label","إضافة صور أخرى");add.innerHTML="<b>+</b><small>إضافة</small>";add.addEventListener("click",()=>{if(chatUploadCtl.active)return toast("انتظر انتهاء الرفع أو ألغِه");$("imageMessageInput").click();});gallery.append(add);}const bar=document.createElement("div");bar.className="chat-attachment-heading";bar.innerHTML=`<span class="chat-attachment-count">${files.length}/10</span><button type="button" class="chat-upload-cancel hidden">إلغاء الرفع</button>`;bar.querySelector(".chat-upload-cancel").addEventListener("click",cancelChatUploads);host.append(bar);files.forEach(f=>{if(chatUploadInfo(f).status!=="idle")paintChatUploadTile(f);});updateChatUploadControls();host.classList.remove("hidden");}
 async function addTextToSelectedPhoto(index){
   const file=selectedChatMediaFiles[index];if(!file||!file.type.startsWith("image/"))return;
   const text=await askBubbleInput("اكتب النص الذي تريد إضافته على الصورة:","","إضافة نص للصورة");if(!text?.trim())return;
@@ -3097,7 +3183,7 @@ async function addTextToSelectedPhoto(index){
   }catch(error){console.warn(error);toast("تعذر تعديل الصورة على هذا الجهاز");}
 }
 $("imageMessageInput")?.setAttribute("multiple","");
-$("imageMessageInput")?.addEventListener("change",e=>{const files=[...(e.target.files||[])];if(!files.length)return;if(!activeChat){toast("افتح محادثة الأول");e.target.value="";return;}if(files.length>10){toast("يمكنك اختيار 10 صور كحد أقصى");e.target.value="";return;}for(const file of files){const isVideo=file.type.startsWith("video/");if(!file.type.startsWith("image/")&&!isVideo){toast("اختار صورًا أو فيديو صالحًا");e.target.value="";return;}if(file.size>(isVideo?100:8)*1024*1024){toast(isVideo?"حجم الفيديو لازم يكون 100MB أو أقل":"حجم الصورة لازم يكون 8MB أو أقل");e.target.value="";return;}if(isVideo&&files.length>1){toast("الفيديو يُرسل منفردًا، ويمكنك اختيار عدة صور معًا");e.target.value="";return;}}showSelectedChatMedia(files);$("messageInput").focus();});
+$("imageMessageInput")?.addEventListener("change",e=>{const picked=[...(e.target.files||[])];if(!picked.length)return;if(!activeChat){toast("افتح محادثة الأول");e.target.value="";return;}if(chatUploadCtl.active){toast("انتظر انتهاء الرفع أو ألغِه");e.target.value="";return;}const keyOf=f=>`${f.name}|${f.size}|${f.lastModified}`;const have=new Set(selectedChatMediaFiles.map(keyOf));const fresh=picked.filter(f=>!have.has(keyOf(f)));if(!fresh.length){toast("الصور دي مضافة بالفعل");e.target.value="";return;}const all=[...selectedChatMediaFiles,...fresh];if(all.length>10){toast("يمكنك اختيار 10 صور كحد أقصى");e.target.value="";return;}for(const file of fresh){const isVideo=file.type.startsWith("video/");if(!file.type.startsWith("image/")&&!isVideo){toast("اختار صورًا أو فيديو صالحًا");e.target.value="";return;}if(file.size>(isVideo?100:8)*1024*1024){toast(isVideo?"حجم الفيديو لازم يكون 100MB أو أقل":"حجم الصورة لازم يكون 8MB أو أقل");e.target.value="";return;}}if(all.length>1&&all.some(f=>f.type.startsWith("video/"))){toast("الفيديو يُرسل منفردًا، ويمكنك اختيار عدة صور معًا");e.target.value="";return;}showSelectedChatMedia(all);e.target.value="";$("messageInput").focus();});
 
 
 const sidebarToggle = document.getElementById("sidebarToggle");

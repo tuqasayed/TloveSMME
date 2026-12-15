@@ -7209,3 +7209,34 @@ body.amoled-mode #memberDailyQuestion .daily-answer-item{background:#080808;bord
 body.amoled-mode #memberDailyQuestion .daily-answer-item p,body.amoled-mode #memberDailyQuestion .daily-answer-wall>strong{color:#f5f5f5}
 body.amoled-mode #memberDailyQuestion .daily-explanation-pop{background:#050505;color:#fff;border-color:#403743;box-shadow:0 10px 28px #000a}
 body.amoled-mode #memberDailyQuestion .daily-explanation-pop:after{background:#050505;border-color:#403743}
+
+/* ===== Bubble update: photo album, upload status, lightbox navigation (additive) ===== */
+.message-photo-grid.album{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;width:min(300px,72vw);max-width:100%;overflow:hidden!important;border-radius:14px;padding:0;scroll-snap-type:none}
+.message-photo-grid.album .message-image-link{flex:none;width:100%;aspect-ratio:1/1!important;position:relative;padding:0;border:0;margin:0;background:#0b0b0f;border-radius:0;overflow:hidden;cursor:pointer;scroll-snap-align:none}
+.message-photo-grid.album .message-photo{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;border-radius:0}
+.message-photo-grid.album.count-1 .message-image-link:first-child{grid-column:1/-1;aspect-ratio:4/3!important}
+.message-photo-grid.album.count-3 .message-image-link:first-child{grid-column:1/-1;aspect-ratio:16/10!important}
+.album-more{position:absolute;inset:0;display:grid;place-items:center;background:#000000a6;color:#fff;font-size:28px;font-weight:700;pointer-events:none}
+.chat-attachment-tile{position:relative}
+.chat-upload-badge{position:absolute;inset:auto 0 0 0;padding:14px 6px 6px;background:linear-gradient(transparent,#000000cc);color:#fff;font-size:11px;text-align:center;display:none;pointer-events:none}
+.chat-attachment-tile[data-upload="uploading"] .chat-upload-badge,.chat-attachment-tile[data-upload="done"] .chat-upload-badge,.chat-attachment-tile[data-upload="failed"] .chat-upload-badge{display:block}
+.chat-upload-bar{display:block;height:3px;border-radius:2px;background:#ffffff33;margin-top:3px;overflow:hidden}
+.chat-upload-bar b{display:block;height:100%;width:0;background:var(--theme-color,#b16bd1);transition:width .15s linear}
+.chat-attachment-tile[data-upload="failed"]{border-color:#e5484d}
+.chat-attachment-tile[data-upload="failed"] .chat-upload-bar b{background:#e5484d}
+.chat-attachment-add{flex:0 0 clamp(96px,28vw,170px);height:clamp(96px,28vw,170px);display:grid;place-items:center;align-content:center;gap:2px;border:2px dashed #7774;border-radius:12px;background:transparent;color:inherit;cursor:pointer}
+.chat-attachment-add b{font-size:30px;line-height:1;font-weight:400}.chat-attachment-add small{font-size:11px;opacity:.7}
+.chat-attachment-heading{justify-content:space-between!important}
+.chat-attachment-count{font-size:11px;opacity:.7}
+.chat-upload-cancel{border:0;background:#e5484d22;color:#e5484d;border-radius:10px;padding:4px 10px;font-size:12px;cursor:pointer}
+.chat-upload-cancel.hidden{display:none}
+body.amoled-mode .message-photo-grid.album .message-image-link{background:#000}
+body.amoled-mode .chat-attachment-add{border-color:#ffffff33}
+.lightbox-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:3;width:42px;height:42px;border-radius:50%;border:0;background:#ffffff26;color:#fff;font-size:28px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.lightbox-nav.hidden,.lightbox-counter.hidden{display:none}
+.lightbox-prev{inset-inline-start:8px}.lightbox-next{inset-inline-end:8px}
+.lightbox-counter{position:absolute;top:14px;inset-inline-start:14px;z-index:3;color:#fff;font-size:13px;background:#ffffff26;padding:3px 10px;border-radius:12px}
+
+/* ===== Bubble update: trays confined to the chat pane + daily reward pending ===== */
+#customEmojiTray.custom-emoji-tray:not(.hidden),#stickerTray.sticker-tray:not(.hidden){box-sizing:border-box!important;overflow-y:auto!important;overscroll-behavior:contain}
+.daily-answer-reward.is-pending{opacity:.6;filter:grayscale(.3)}
